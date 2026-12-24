@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { estimateWaitForTicket } from "@/lib/queue-estimate";
 import { and, asc, count, eq, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { businesses, queueEntries } from "@/db/schema";
@@ -51,12 +52,22 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
     .orderBy(asc(queueEntries.calledAt))
     .limit(1);
 
+  const estimate =
+    row.entry.status === "waiting"
+      ? await estimateWaitForTicket(db, row.entry.businessId, {
+          joinedAt: row.entry.joinedAt,
+          staffId: row.entry.staffId,
+          durationMinutes: row.entry.durationMinutes,
+        }).catch(() => null)
+      : null;
+
   return NextResponse.json(
     {
       ticketNumber: row.entry.ticketNumber,
       status: row.entry.status,
       position: Math.max(1, Number(ahead?.value ?? 1)),
-      estimatedWaitMinutes: Math.max(0, (Number(ahead?.value ?? 1) - 1) * 12),
+      estimatedWaitMinutes: estimate ? estimate.waitMinutes : Math.max(0, (Number(ahead?.value ?? 1) - 1) * 12),
+      bookedAhead: estimate?.delayedByBooking ?? false,
       businessName: row.businessName,
       servingNumber: serving?.ticketNumber ?? null,
       waiting: Number(waiting?.value ?? 0),

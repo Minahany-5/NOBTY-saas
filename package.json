@@ -14,9 +14,10 @@
     "preflight": "node scripts/preflight.mjs",
     "check-secrets": "node scripts/check-secrets.mjs",
     "e2e": "node scripts/e2e-crud.mjs",
-    "verify": "npm run typecheck && npm run lint && npm run build && npm run check-secrets && npm run test:redirects && npm run test:sql",
+    "verify": "npm run typecheck && npm run lint && npm run build && npm run check-secrets && npm run test:redirects && npm run test:sql && npm run test:queue",
     "test:redirects": "node scripts/test-redirects.mjs",
-    "test:sql": "node scripts/test-sql-guards.mjs"
+    "test:sql": "node scripts/test-sql-guards.mjs",
+    "test:queue": "node scripts/test-queue-estimate.mjs"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

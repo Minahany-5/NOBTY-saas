@@ -135,3 +135,13 @@ timezone, not the server's).
 must happen over a subquery column, never over an expression that contains parameters: Postgres
 rejects `GROUP BY to_char(col at time zone $2, …)` when the SELECT list uses `$1`, because the two
 expressions are not provably identical (SQLSTATE 42803). See `scripts/test-sql-guards.mjs`.
+
+## Walk-ins versus bookings
+
+An appointment reserves a chair at a fixed time (guarded by `appointments_no_staff_overlap`).
+A queue ticket does not — it is a claim on "the next free chair". The two therefore meet in one
+place only: the wait estimate. `estimateQueueStart()` (pure, in `src/lib/queue-estimate-core.ts`)
+puts the tickets ahead first and then pushes the walk-in past any booking that overlaps its window,
+so booked customers always keep their slot and the walk-in is told the truth. Revenue counts both
+sources: appointments by `starts_at`, walk-ins by `completed_at`, both against the price snapshot
+stored on the row.

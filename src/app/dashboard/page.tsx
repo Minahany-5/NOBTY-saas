@@ -142,7 +142,16 @@ export default async function DashboardOverview() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label={t("dashboard.kpi.today")} value={String(stats.todayBookings)} icon={<CalendarCheck size={17} />} />
-        <Kpi label={t("dashboard.kpi.revenue")} value={money(stats.revenueMonth)} icon={<Wallet size={17} />} />
+        <Kpi
+          label={t("dashboard.kpi.revenue")}
+          value={money(stats.revenueMonth)}
+          hint={
+            stats.walkIns > 0
+              ? `${stats.walkIns} ${locale === "ar" ? "بدون حجز" : "walk-ins"} · ${money(stats.walkInRevenue)}`
+              : undefined
+          }
+          icon={<Wallet size={17} />}
+        />
         <Kpi label={t("dashboard.kpi.waiting")} value={String(stats.waitingNow)} icon={<Clock size={17} />} />
         <Kpi
           label={t("dashboard.kpi.customers")}

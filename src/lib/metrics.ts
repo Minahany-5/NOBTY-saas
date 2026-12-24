@@ -7,6 +7,9 @@ import { endOfDayUtc, monthRange, startOfDayUtc } from "./time";
 
 export type MonthStats = {
   revenueMonth: number;
+  /** Part of revenueMonth that came from served walk-ins (QR queue), not bookings. */
+  walkInRevenue: number;
+  walkIns: number;
   bookingsMonth: number;
   completed: number;
   cancelled: number;
@@ -43,6 +46,22 @@ export async function monthStats(business: Business, now = new Date()): Promise<
         eq(appointments.businessId, business.id),
         eq(appointments.status, "completed"),
         gte(appointments.startsAt, monthStart),
+      ),
+    );
+
+  // Walk-ins served through the QR queue are customers too: their ticket snapshots
+  // the service price, and the money counts once the ticket is marked done.
+  const [walkInRow] = await db
+    .select({
+      total: sql<string>`coalesce(sum(${queueEntries.price}), 0)`,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(queueEntries)
+    .where(
+      and(
+        eq(queueEntries.businessId, business.id),
+        eq(queueEntries.status, "done"),
+        gte(queueEntries.completedAt, monthStart),
       ),
     );
 
@@ -168,8 +187,11 @@ export async function monthStats(business: Business, now = new Date()): Promise<
   const capacityMinutes = Math.max(1, staffCount) * 12 * 60;
 
   void first;
+  const walkInRevenue = Number(walkInRow?.total ?? 0);
   return {
-    revenueMonth: Number(revenueRow?.total ?? 0),
+    revenueMonth: Number(revenueRow?.total ?? 0) + walkInRevenue,
+    walkInRevenue,
+    walkIns: Number(walkInRow?.count ?? 0),
     bookingsMonth: statusRows.reduce((sum, row) => sum + Number(row.count), 0),
     completed: statusCount("completed"),
     cancelled: statusCount("cancelled"),

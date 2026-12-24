@@ -300,6 +300,10 @@ export const queueEntries = pgTable(
     position: integer("position").notNull().default(0),
     estimatedWaitMinutes: integer("estimated_wait_minutes").notNull().default(0),
     source: text("source").notNull().default("qr"),
+    /** Price/duration snapshot taken when the ticket is created, so later edits
+     *  to the service never rewrite historical revenue. */
+    price: numeric("price", { precision: 10, scale: 2 }),
+    durationMinutes: integer("duration_minutes"),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
     calledAt: timestamp("called_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),

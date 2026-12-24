@@ -1,36 +1,120 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { customers, queueEntries, staff } from "@/db/schema";
+import { appointments, customers, queueEntries, services, staff } from "@/db/schema";
 import { requireAuthContext } from "@/lib/tenant";
 import { logAudit, trackEvent } from "@/lib/audit";
 import { queueNotification, queueCalledMessage } from "@/lib/notify";
 import { resolveLocale } from "@/lib/locale";
+import { DEFAULT_SERVICE_MINUTES, estimateQueueStart } from "@/lib/queue-estimate";
 
+/**
+ * Re-numbers the line and refreshes every estimate. The wait is measured against
+ * the calendar, not a flat 12 minutes per person: a confirmed booking inside a
+ * walk-in's window pushes that walk-in back instead of double-booking the chair.
+ */
 async function refreshPositions(businessId: string): Promise<void> {
-  const waiting = await db
-    .select({ id: queueEntries.id })
-    .from(queueEntries)
-    .where(and(eq(queueEntries.businessId, businessId), eq(queueEntries.status, "waiting")))
-    .orderBy(asc(queueEntries.joinedAt));
+  const now = new Date();
+  const [waiting, bookingRows, staffRows] = await Promise.all([
+    db
+      .select({
+        id: queueEntries.id,
+        staffId: queueEntries.staffId,
+        durationMinutes: queueEntries.durationMinutes,
+        serviceDuration: services.durationMinutes,
+      })
+      .from(queueEntries)
+      .leftJoin(services, eq(services.id, queueEntries.serviceId))
+      .where(and(eq(queueEntries.businessId, businessId), eq(queueEntries.status, "waiting")))
+      .orderBy(asc(queueEntries.joinedAt)),
+    db
+      .select({ staffId: appointments.staffId, startsAt: appointments.startsAt, endsAt: appointments.endsAt })
+      .from(appointments)
+      .where(
+        and(
+          eq(appointments.businessId, businessId),
+          inArray(appointments.status, ["pending", "confirmed"]),
+          gte(appointments.startsAt, new Date(now.getTime() - 6 * 60 * 60 * 1000)),
+          lte(appointments.startsAt, new Date(now.getTime() + 12 * 60 * 60 * 1000)),
+        ),
+      )
+      .orderBy(appointments.startsAt)
+      .limit(200),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(staff)
+      .where(and(eq(staff.businessId, businessId), eq(staff.isActive, true))),
+  ]);
+
+  if (waiting.length === 0) return;
+
+  const tickets = waiting.map((row) => ({
+    staffId: row.staffId,
+    durationMinutes: row.durationMinutes ?? row.serviceDuration ?? DEFAULT_SERVICE_MINUTES,
+  }));
+  const activeStaff = Number(staffRows[0]?.count ?? 1);
 
   await Promise.all(
-    waiting.map((row, index) =>
-      db
+    waiting.map((row, index) => {
+      const estimate = estimateQueueStart({
+        now,
+        staffId: row.staffId,
+        serviceMinutes: tickets[index].durationMinutes,
+        waitingAhead: tickets.slice(0, index),
+        bookings: bookingRows,
+        activeStaff,
+      });
+      return db
         .update(queueEntries)
-        .set({ position: index + 1, estimatedWaitMinutes: index * 12 })
-        .where(eq(queueEntries.id, row.id)),
-    ),
+        .set({ position: index + 1, estimatedWaitMinutes: estimate.waitMinutes })
+        .where(eq(queueEntries.id, row.id));
+    }),
   );
 }
 
 async function finishEntry(businessId: string, id: string, status: "done" | "no_show" | "cancelled"): Promise<void> {
-  await db
-    .update(queueEntries)
-    .set({ status, completedAt: new Date() })
-    .where(and(eq(queueEntries.id, id), eq(queueEntries.businessId, businessId)));
+  await db.transaction(async (tx) => {
+    const [entry] = await tx
+      .select({
+        id: queueEntries.id,
+        status: queueEntries.status,
+        customerId: queueEntries.customerId,
+        serviceId: queueEntries.serviceId,
+        price: queueEntries.price,
+      })
+      .from(queueEntries)
+      .where(and(eq(queueEntries.id, id), eq(queueEntries.businessId, businessId)))
+      .limit(1);
+    if (!entry) return;
+
+    await tx.update(queueEntries).set({ status, completedAt: new Date() }).where(eq(queueEntries.id, entry.id));
+
+    // A served walk-in is a paying customer: count the visit and the money, the
+    // same way completing an appointment does. Guarded by the previous status so
+    // a double click cannot count the same ticket twice.
+    if (status !== "done" || entry.status === "done") return;
+    let price = entry.price === null ? null : Number(entry.price);
+    if (price === null && entry.serviceId) {
+      const [service] = await tx
+        .select({ price: services.price })
+        .from(services)
+        .where(eq(services.id, entry.serviceId))
+        .limit(1);
+      price = service ? Number(service.price) : null;
+    }
+    if (price === null) return;
+    await tx
+      .update(customers)
+      .set({
+        visits: sql`${customers.visits} + 1`,
+        totalSpent: sql`${customers.totalSpent} + ${price}`,
+        loyaltyPoints: sql`${customers.loyaltyPoints} + ${Math.max(1, Math.floor(price / 10))}`,
+        lastVisitAt: new Date(),
+      })
+      .where(eq(customers.id, entry.customerId));
+  });
   await refreshPositions(businessId);
   revalidatePath("/dashboard/queue");
   revalidatePath("/dashboard");

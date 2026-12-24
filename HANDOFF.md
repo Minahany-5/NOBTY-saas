@@ -128,6 +128,28 @@ Fixed by bucketing the day in a subquery (`bookings_by_day`) and grouping by the
 `npm run test:sql` (part of `npm run verify`) now fails the build if a parameterised expression
 comes back into any `GROUP BY`.
 
+## Walk-ins, revenue and the calendar
+
+Revenue used to come from completed appointments only, so a customer served through the QR queue
+never appeared in the numbers — the shop looked poorer than it was, and the customer's visits /
+loyalty never moved. `queue_entries` now snapshots `price` and `duration_minutes` when the ticket is
+created (migration `0002_queue_walkin_pricing.sql`), `completeQueueAction` counts the visit and the
+spend the same way `completeAppointment` does, and `monthStats()` reports the walk-in share
+(`walkInRevenue`, `walkIns`) inside `revenueMonth`.
+
+The wait estimate was `people ahead × 12 minutes`, which ignored bookings entirely: a walk-in could
+be promised "your turn now" while a confirmed appointment held the chair. `src/lib/queue-estimate.ts`
+now simulates the timeline — tickets ahead first, then any pending/confirmed booking that overlaps
+the walk-in's window pushes them to the end of it (bookings always win). The estimate is used when a
+ticket is created, when the front desk re-numbers the line, on the customer's tracking page and in
+`/api/queue/[token]` (which also returns `bookedAhead`). The queue board lists the next two hours of
+bookings so "call next" is never a blind decision.
+
+Appointments still cannot overlap each other for the same staff member: that is enforced in the
+database by the `appointments_no_staff_overlap` exclusion constraint. Queue tickets are outside that
+constraint by design — a walk-in has no reserved slot, so the ordering is modelled instead of
+blocked. Pure maths is unit tested by `npm run test:queue` (13 checks, part of `npm run verify`).
+
 ## Post-login routing
 
 `src/lib/redirects.ts` owns the rules: platform admins → `/admin`, business members →

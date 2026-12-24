@@ -37,6 +37,7 @@ import { link } from "@/lib/env";
 import { logAudit, trackEvent } from "@/lib/audit";
 import { getSessionUser } from "@/lib/session";
 import { resolveLocale } from "@/lib/locale";
+import { estimateQueueWait } from "@/lib/queue-estimate";
 import { newToken, slugify } from "@/lib/security";
 import type { Locale } from "@/lib/i18n";
 
@@ -573,6 +574,16 @@ export async function joinQueueAction(_prev: ActionState, formData: FormData): P
   const customer = await upsertCustomer(business.id, { name: parsed.data.name, phone: parsed.data.phone });
   const token = newToken(18);
 
+  // Snapshot what this walk-in is worth and how long they take. The snapshot is
+  // what later shows up in revenue, so editing a service never rewrites history.
+  const [requestedService] = parsed.data.serviceId
+    ? await db
+        .select({ price: services.price, durationMinutes: services.durationMinutes })
+        .from(services)
+        .where(and(eq(services.id, parsed.data.serviceId), eq(services.businessId, business.id)))
+        .limit(1)
+    : [];
+
   const created = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${business.id}:queue`}))`);
     const [maxRow] = await tx
@@ -586,6 +597,12 @@ export async function joinQueueAction(_prev: ActionState, formData: FormData): P
 
     const ticketNumber = Number(maxRow?.next ?? 1);
     const ahead = Number(waitingRow?.count ?? 0);
+    // Booked customers hold their chair at a fixed time, so the estimate has to
+    // look at the calendar, not just at how many people are waiting.
+    const estimate = await estimateQueueWait(tx, business.id, {
+      staffId: parsed.data.staffId || null,
+      serviceId: parsed.data.serviceId || null,
+    }).catch(() => null);
     const [row] = await tx
       .insert(queueEntries)
       .values({
@@ -597,7 +614,9 @@ export async function joinQueueAction(_prev: ActionState, formData: FormData): P
         token,
         status: "waiting",
         position: ahead + 1,
-        estimatedWaitMinutes: ahead * 12,
+        estimatedWaitMinutes: estimate?.waitMinutes ?? ahead * 12,
+        price: requestedService?.price ?? null,
+        durationMinutes: requestedService?.durationMinutes ?? null,
       })
       .returning({ ticketNumber: queueEntries.ticketNumber });
     return row;

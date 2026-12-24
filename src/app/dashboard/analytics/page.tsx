@@ -34,7 +34,17 @@ export default async function AnalyticsPage() {
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label={t("analytics.revenue")} value={formatMoney(stats.revenueMonth, ctx.business.currency, locale)} hint={`${stats.completed} ${locale === "ar" ? "موعد مكتمل" : "completed"}`} />
+        <Kpi
+          label={t("analytics.revenue")}
+          value={formatMoney(stats.revenueMonth, ctx.business.currency, locale)}
+          hint={
+            stats.walkIns > 0
+              ? `${stats.completed} ${locale === "ar" ? "موعد" : "appointments"} + ${stats.walkIns} ${
+                  locale === "ar" ? "بدون حجز" : "walk-ins"
+                }`
+              : `${stats.completed} ${locale === "ar" ? "موعد مكتمل" : "completed"}`
+          }
+        />
         <Kpi label={t("analytics.bookings")} value={formatNumber(stats.bookingsMonth, locale)} hint={`${stats.utilisationToday}% ${t("dashboard.kpi.utilisation")}`} />
         <Kpi label={t("analytics.completion")} value={`${completion}%`} hint={`${cancelledRate}% ${locale === "ar" ? "إلغاء وعدم حضور" : "cancel/no-show"}`} />
         <Kpi label={t("analytics.newCustomers")} value={formatNumber(stats.newCustomers, locale)} hint={`${stats.totalCustomers} ${locale === "ar" ? "إجمالًا" : "total"}`} />

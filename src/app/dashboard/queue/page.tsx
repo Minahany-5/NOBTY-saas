@@ -10,6 +10,8 @@ import { Card, PageHeader, SectionHeader } from "@/components/ui";
 import { CopyField } from "@/components/ui-client";
 import { QueueBoard, type QueueRow } from "@/components/queue-board";
 import { link } from "@/lib/env";
+import { upcomingBookings } from "@/lib/queue-estimate";
+import { formatTime } from "@/lib/format";
 
 export const metadata = { title: "Live queue" };
 
@@ -58,6 +60,10 @@ export default async function QueuePage() {
     joinedAt: row.joinedAt.toISOString(),
   }));
 
+  // Booked customers hold a fixed slot: the front desk needs to see them next to
+  // the line, otherwise "call next" can hand the chair to a walk-in right when a
+  // booking is due.
+  const dueSoon = await upcomingBookings(ctx.business.id, 120).catch(() => []);
   const joinPath = `/q/${ctx.business.slug}`;
   const displayPath = `/display/${ctx.business.slug}`;
 
@@ -75,7 +81,40 @@ export default async function QueuePage() {
       />
 
       <div className="mb-4 grid gap-4 lg:grid-cols-[1fr_300px]">
-        <QueueBoard rows={mapped} locale={locale} branchId={ctx.membership.branchId ?? undefined} />
+        <div>
+          <QueueBoard rows={mapped} locale={locale} branchId={ctx.membership.branchId ?? undefined} />
+
+          <Card>
+            <SectionHeader
+              title={locale === "ar" ? "حجوزات قادمة (ساعتين)" : "Bookings due soon (2h)"}
+              subtitle={
+                locale === "ar"
+                  ? "أصحاب الحجز لهم الأولوية — خد بالك قبل ما تنادي التالي"
+                  : "Booked customers come first — check before calling the next ticket"
+              }
+            />
+            {dueSoon.length === 0 ? (
+              <p className="text-sm muted">
+                {locale === "ar" ? "لا يوجد حجوزات في الساعتين القادمتين." : "No bookings in the next two hours."}
+              </p>
+            ) : (
+              <ul className="divide-y divide-[var(--border)] text-sm">
+                {dueSoon.map((row) => (
+                  <li key={row.id} className="flex items-center justify-between gap-3 py-2">
+                    <span className="font-semibold tabular-nums">
+                      {formatTime(row.startsAt, ctx.business.timezone, locale)}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {row.customerName}
+                      {row.serviceName ? ` · ${row.serviceName}` : ""}
+                    </span>
+                    <span className="shrink-0 text-xs muted">{row.staffName ?? "—"}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
 
         <Card>
           <SectionHeader
