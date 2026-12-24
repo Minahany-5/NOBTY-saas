@@ -3,9 +3,10 @@
 import { z } from "zod";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, gte, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  auditLogs,
   authTokens,
   branches,
   businessMembers,
@@ -194,6 +195,22 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
     .safeParse({ email: formData.get("email"), password: formData.get("password") });
   if (!parsed.success) return { error: "invalid" };
 
+  // The in-memory limiter is per instance; a distributed guessing attack has to be
+  // stopped with shared state, so repeated failures for one address are counted in
+  // the audit log and locked out for a while.
+  const lockoutSince = new Date(Date.now() - 15 * 60_000);
+  const [{ count: recentFailures }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(auditLogs)
+    .where(
+      and(
+        eq(auditLogs.action, "auth.login_failed"),
+        sql`${auditLogs.meta} ->> 'email' = ${parsed.data.email}`,
+        gte(auditLogs.createdAt, lockoutSince),
+      ),
+    );
+  if (Number(recentFailures) >= 10) return { error: "rate" };
+
   const [user] = await db
     .select({ id: users.id, passwordHash: users.passwordHash, role: users.role })
     .from(users)
@@ -203,7 +220,15 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
   // Always run a hash comparison so timing does not reveal whether the account exists.
   const placeholder = "scrypt$00000000000000000000000000000000$" + "0".repeat(128);
   const valid = await verifyPassword(parsed.data.password, user?.passwordHash ?? placeholder);
-  if (!user || !valid) return { error: "invalid" };
+  if (!user || !valid) {
+    await logAudit({
+      actorUserId: user?.id ?? null,
+      action: "auth.login_failed",
+      entity: "user",
+      meta: { email: parsed.data.email },
+    });
+    return { error: "invalid" };
+  }
 
   await createSession(user.id);
   await logAudit({ actorUserId: user.id, action: "auth.login" });
@@ -306,6 +331,9 @@ export async function resendVerificationAction(): Promise<void> {
   const { getSessionUser } = await import("@/lib/session");
   const user = await getSessionUser();
   if (!user || user.emailVerifiedAt) redirect("/dashboard");
+  // Each call sends mail; without a cap a signed-in user can burn the SMTP quota.
+  const limit = rateLimit(`resend-verify:${user.id}`, 3, 10 * 60);
+  if (!limit.ok) redirect("/dashboard?verification=throttled");
   await sendAuthEmail({
     userId: user.id,
     to: user.email,
@@ -321,6 +349,9 @@ export async function changePasswordAction(_prev: AuthState, formData: FormData)
   const user = await getSessionUser();
   if (!user) return { error: "invalid" };
 
+  const limit = rateLimit(`change-password:${user.id}`, 5, 60);
+  if (!limit.ok) return { error: "rate" };
+
   const current = String(formData.get("current") ?? "");
   const next = passwordSchema.safeParse(formData.get("password"));
   if (!next.success) return { error: "weak" };
@@ -329,7 +360,20 @@ export async function changePasswordAction(_prev: AuthState, formData: FormData)
   const [row] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, user.id)).limit(1);
   if (!row || !(await verifyPassword(current, row.passwordHash))) return { error: "invalid" };
 
-  await db.update(users).set({ passwordHash: await hashPassword(next.data), updatedAt: new Date() }).where(eq(users.id, user.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(users)
+      .set({ passwordHash: await hashPassword(next.data), updatedAt: new Date() })
+      .where(eq(users.id, user.id));
+    // Sign every other device out; the current session survives.
+    const jar = await cookies();
+    const token = jar.get(SESSION_COOKIE)?.value;
+    await tx.execute(
+      token
+        ? sql`delete from sessions where user_id = ${user.id} and token_hash <> ${sha256(token)}`
+        : sql`delete from sessions where user_id = ${user.id}`,
+    );
+  });
   await logAudit({ actorUserId: user.id, action: "auth.password_changed" });
   return { ok: true };
 }

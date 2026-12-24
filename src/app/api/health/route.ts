@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { db, hasDatabase } from "@/db";
+import { env } from "@/lib/env";
+import { safeEqual } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +41,12 @@ export async function GET(request: Request) {
   }
 
   const ok = database === "up";
+
+  // Driver errors name hosts, users and sometimes connection strings. Only an
+  // operator holding the cron secret sees them; everyone else gets up/down.
+  const token = new URL(request.url).searchParams.get("token") ?? "";
+  const operator = Boolean(env("CRON_SECRET")) && safeEqual(token, env("CRON_SECRET") ?? "");
+  if (!operator) detail = detail ? "hidden — pass the operator token to see it" : null;
 
   // Ops convenience: ?html=1 renders the same facts as a page, so the check is
   // readable from a browser or a monitoring tool that only accepts HTML.

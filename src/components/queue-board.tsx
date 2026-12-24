@@ -13,6 +13,7 @@ import {
 } from "@/actions/queue";
 import type { Locale } from "@/lib/i18n";
 import { SubmitButton } from "./ui-client";
+import { setTicketPriceAction } from "@/actions/queue";
 
 export type QueueRow = {
   id: string;
@@ -20,6 +21,8 @@ export type QueueRow = {
   status: string;
   position: number;
   estimatedWaitMinutes: number;
+  /** Amount charged for the walk-in; null until a service was picked. */
+  price: number | null;
   customerName: string;
   customerPhone: string;
   serviceName: string | null;
@@ -117,6 +120,27 @@ export function QueueBoard({
                         ) : null}
                       </div>
                     </div>
+                    {column.key !== "done" ? (
+                      <form action={setTicketPriceAction} className="mt-2 flex items-center gap-1">
+                        <input type="hidden" name="id" value={row.id} />
+                        <label className="sr-only" htmlFor={`price-${row.id}`}>
+                          {locale === "ar" ? "المبلغ" : "Amount"}
+                        </label>
+                        <input
+                          id={`price-${row.id}`}
+                          name="price"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          defaultValue={row.price ?? ""}
+                          placeholder={locale === "ar" ? "المبلغ" : "Amount"}
+                          className="input h-8 w-24 py-1 text-xs"
+                        />
+                        <SubmitButton className="btn btn-ghost btn-sm" pendingLabel="…">
+                          {locale === "ar" ? "حفظ" : "Save"}
+                        </SubmitButton>
+                      </form>
+                    ) : null}
                     <div className="mt-2 flex flex-wrap gap-1">
                       {column.key === "waiting" ? (
                         <form action={callNextAction}>

@@ -6,10 +6,18 @@ import { businesses, queueEntries } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * The ticket page polls this endpoint; every poll used to be a function
+ * invocation. A five second shared cache keeps the number fresh enough for a
+ * queue estimate while turning most polls into CDN hits, which is what makes a
+ * free-tier project survive a busy Saturday.
+ */
+const CACHE_HEADERS = { "Cache-Control": "public, s-maxage=5, stale-while-revalidate=25" };
+
 export async function GET(_request: Request, context: { params: Promise<{ token: string }> }) {
   const { token } = await context.params;
   if (!token || token.length < 8) {
-    return NextResponse.json({ error: "invalid" }, { status: 400 });
+    return NextResponse.json({ error: "invalid" }, { status: 400, headers: CACHE_HEADERS });
   }
 
   const [row] = await db
@@ -22,7 +30,7 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
     .where(eq(queueEntries.token, token))
     .limit(1);
 
-  if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  if (!row) return NextResponse.json({ error: "not_found" }, { status: 404, headers: CACHE_HEADERS });
 
   const [ahead] = await db
     .select({ value: count() })
@@ -72,6 +80,6 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
       servingNumber: serving?.ticketNumber ?? null,
       waiting: Number(waiting?.value ?? 0),
     },
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: CACHE_HEADERS },
   );
 }

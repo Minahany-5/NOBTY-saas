@@ -228,6 +228,41 @@ export async function assignStaffAction(formData: FormData): Promise<void> {
   revalidatePath("/dashboard/queue");
 }
 
+/**
+ * The amount actually charged for a walk-in ticket. It starts as a snapshot of
+ * the service price; the front desk can correct it (discount, add-on) before the
+ * ticket is closed, which is what revenue then reports.
+ */
+export async function setTicketPriceAction(formData: FormData): Promise<void> {
+  const ctx = await requireAuthContext("/dashboard/queue");
+  const id = String(formData.get("id") ?? "");
+  const raw = Number(String(formData.get("price") ?? "").replace(",", "."));
+  if (!id || !Number.isFinite(raw) || raw < 0 || raw > 100_000) return;
+
+  const [entry] = await db
+    .select({ id: queueEntries.id, status: queueEntries.status, price: queueEntries.price })
+    .from(queueEntries)
+    .where(and(eq(queueEntries.id, id), eq(queueEntries.businessId, ctx.business.id)))
+    .limit(1);
+  // Once a ticket is closed its amount is part of the books — edits stop here.
+  if (!entry || entry.status === "done") return;
+
+  await db
+    .update(queueEntries)
+    .set({ price: raw.toFixed(2) })
+    .where(and(eq(queueEntries.id, id), eq(queueEntries.businessId, ctx.business.id)));
+  await logAudit({
+    businessId: ctx.business.id,
+    actorUserId: ctx.user.id,
+    action: "queue.price_updated",
+    entity: "queue_entry",
+    entityId: id,
+    meta: { from: entry.price, to: raw },
+  });
+  revalidatePath("/dashboard/queue");
+  revalidatePath("/dashboard");
+}
+
 export async function clearQueueAction(): Promise<void> {
   const ctx = await requireAuthContext("/dashboard/queue");
   await db

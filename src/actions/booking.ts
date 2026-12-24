@@ -571,6 +571,13 @@ export async function joinQueueAction(_prev: ActionState, formData: FormData): P
     .limit(1);
   if (!business) return fail("invalid");
 
+  // A ticket has to carry a service so the amount can be priced and counted later.
+  const [{ count: serviceCount }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(services)
+    .where(and(eq(services.businessId, business.id), eq(services.isActive, true)));
+  if (Number(serviceCount) > 0 && !parsed.data.serviceId) return fail("invalid");
+
   const customer = await upsertCustomer(business.id, { name: parsed.data.name, phone: parsed.data.phone });
   const token = newToken(18);
 

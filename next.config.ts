@@ -12,10 +12,18 @@ const nextConfig: NextConfig = {
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
       { key: "X-DNS-Prefetch-Control", value: "off" },
+      { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+      { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+      // Directives that cannot break Next's inline bootstrap: no framing, no
+      // plugins, no <base> rewriting, forms only post back to this origin.
+      {
+        key: "Content-Security-Policy",
+        value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+      },
     ];
+    // DENY_FRAMING is kept as an explicit opt-out switch for embedders.
     if (denyFraming) {
       headers.push({ key: "X-Frame-Options", value: "DENY" });
-      headers.push({ key: "Content-Security-Policy", value: "frame-ancestors 'none'" });
     }
     if (isVercel) {
       headers.push({

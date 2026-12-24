@@ -145,3 +145,16 @@ puts the tickets ahead first and then pushes the walk-in past any booking that o
 so booked customers always keep their slot and the walk-in is told the truth. Revenue counts both
 sources: appointments by `starts_at`, walk-ins by `completed_at`, both against the price snapshot
 stored on the row.
+
+## Security posture
+
+- Every dashboard and admin route is guarded by its layout (`requireAuthContext`,
+  `requireSuperAdmin`); object access is always filtered by `businessId`.
+- Server actions receive no ids from the client that they trust: the tenant comes
+  from the session, and a row id is re-checked against that tenant before a write.
+- Rate limits are per instance (`src/lib/rate-limit.ts`); the sign-in lockout is
+  shared state on purpose (`audit_logs`, action `auth.login_failed`).
+- Response headers deny framing, plugins, `<base>` rewriting and cross-origin
+  form posts; webhooks verify HMAC signatures with a constant-time compare.
+- `queues` polling is cached at the edge for five seconds, which is what keeps a
+  free-tier deployment inside its invocation budget.

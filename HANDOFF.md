@@ -9,6 +9,26 @@ EN/AR interface with RTL and light/dark themes.
 
 ---
 
+### Pricing a walk-in and hardening the edges (2026-12-24)
+
+- The join form now requires a service whenever the business offers any, and
+  `joinQueueAction` rejects a ticket without one — a ticket with no service has
+  no price, and a ticket with no price never reaches revenue.
+- The queue board shows the recorded amount under every open ticket; the amount
+  can be corrected until the ticket is closed (`setTicketPriceAction`, audited as
+  `queue.price_updated`). Once a ticket is `done` the amount is part of the books
+  and editing stops.
+- Ticket polling went from 5 s to 10 s and `/api/queue/[token]` answers with
+  `s-maxage=5`, so most polls are CDN hits instead of function invocations.
+- `/api/qr` accepts only a same-site path (`/b|/q|/booking|/track|/display/...`);
+  the old `text` parameter made the domain a QR factory for arbitrary URLs.
+- `/api/health` hides driver error text unless the caller passes `CRON_SECRET`.
+- Failed sign-ins are counted per address in `audit_logs` and locked out for
+  15 minutes after 10 failures — a shared-state limit, because the in-memory
+  limiter only sees one instance. Password changes sign other devices out.
+- `vercel.json` pins functions to `fra1`, next to the database in
+  `eu-central-1`; every query used to cross the Atlantic from `iad1`.
+
 ## Where things stand
 
 | Item | State |

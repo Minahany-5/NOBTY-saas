@@ -82,9 +82,11 @@ export function QueueJoinForm({
       {services.length > 0 ? (
         <div className="field">
           <label className="label" htmlFor="queue-service">
-            {t(locale, "common.service")} <span className="font-normal">({t(locale, "common.optional")})</span>
+            {t(locale, "common.service")}
           </label>
-          <select id="queue-service" name="serviceId" className="select">
+          {/* Required: the price snapshot on the ticket comes from here, and a
+              ticket without a price cannot be counted as revenue. */}
+          <select id="queue-service" name="serviceId" className="select" required>
             <option value="">—</option>
             {services.map((service) => (
               <option key={service.id} value={service.id}>
@@ -142,7 +144,7 @@ export function QueueTicket({ token, locale, initial }: { token: string; locale:
         // offline — keep the last known state
       }
     };
-    const timer = setInterval(load, 5000);
+    const timer = setInterval(load, 10000);
     return () => clearInterval(timer);
   }, [token]);
 
@@ -182,8 +184,8 @@ export function QueueTicket({ token, locale, initial }: { token: string; locale:
 
       <p className="text-xs muted">
         {locale === "ar"
-          ? "اترك هذه الصفحة مفتوحة — تتحدث تلقائيًا كل ٥ ثوانٍ."
-          : "Keep this page open — it refreshes automatically every 5 seconds."}
+          ? "اترك هذه الصفحة مفتوحة — تتحدث تلقائيًا كل ١٠ ثوانٍ."
+          : "Keep this page open — it refreshes automatically every 10 seconds."}
       </p>
     </div>
   );
