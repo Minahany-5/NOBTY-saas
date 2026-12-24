@@ -9,6 +9,14 @@ EN/AR interface with RTL and light/dark themes.
 
 ---
 
+### Branch routing for QR walk-ins (2026-12-24)
+
+`joinQueueAction` used to leave `branch_id` empty, and the board filters tickets
+by the manager's branch — so a QR walk-in was invisible to branch staff. A ticket
+now takes the chosen branch, else the chosen staff member's branch, else the only
+active branch. When a business has several branches the join form requires a
+branch (and the action rejects a ticket without one) so nothing is routed nowhere.
+
 ### Pricing a walk-in and hardening the edges (2026-12-24)
 
 - The join form now requires a service whenever the business offers any, and

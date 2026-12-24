@@ -13,6 +13,7 @@ import {
   customers,
   queueEntries,
   services,
+  staff,
   subscriptionPlans,
   subscriptions,
 } from "@/db/schema";
@@ -552,6 +553,7 @@ export async function joinQueueAction(_prev: ActionState, formData: FormData): P
       phone: z.string().trim().min(6).max(30),
       serviceId: z.string().uuid().optional().or(z.literal("")),
       staffId: z.string().uuid().optional().or(z.literal("")),
+      branchId: z.string().uuid().optional().or(z.literal("")),
       locale: z.enum(["en", "ar"]).optional(),
     })
     .safeParse({
@@ -560,6 +562,7 @@ export async function joinQueueAction(_prev: ActionState, formData: FormData): P
       phone: formData.get("phone"),
       serviceId: formData.get("serviceId") ?? "",
       staffId: formData.get("staffId") ?? "",
+      branchId: formData.get("branchId") ?? "",
       locale: formData.get("locale") ?? undefined,
     });
   if (!parsed.success) return fail("invalid");
@@ -577,6 +580,37 @@ export async function joinQueueAction(_prev: ActionState, formData: FormData): P
     .from(services)
     .where(and(eq(services.businessId, business.id), eq(services.isActive, true)));
   if (Number(serviceCount) > 0 && !parsed.data.serviceId) return fail("invalid");
+
+  // Branch-scoped staff only see tickets from their own branch, so a QR ticket has
+  // to land somewhere: the chosen person's branch, or the only branch there is.
+  let branchId: string | null = null;
+  if (parsed.data.branchId) {
+    const [chosen] = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(and(eq(branches.id, parsed.data.branchId), eq(branches.businessId, business.id)))
+      .limit(1);
+    branchId = chosen?.id ?? null;
+  }
+  if (!branchId && parsed.data.staffId) {
+    const [member] = await db
+      .select({ branchId: staff.branchId })
+      .from(staff)
+      .where(and(eq(staff.id, parsed.data.staffId), eq(staff.businessId, business.id)))
+      .limit(1);
+    branchId = member?.branchId ?? null;
+  }
+  if (!branchId) {
+    const open = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(and(eq(branches.businessId, business.id), eq(branches.isActive, true)))
+      .limit(2);
+    if (open.length === 1) branchId = open[0].id;
+    // More than one branch and no choice made: the ticket would be invisible to
+    // every branch manager, so ask for the branch instead of losing the walk-in.
+    else if (open.length > 1) return fail("invalid");
+  }
 
   const customer = await upsertCustomer(business.id, { name: parsed.data.name, phone: parsed.data.phone });
   const token = newToken(18);
@@ -614,6 +648,7 @@ export async function joinQueueAction(_prev: ActionState, formData: FormData): P
       .insert(queueEntries)
       .values({
         businessId: business.id,
+        branchId,
         customerId: customer.id,
         serviceId: parsed.data.serviceId || null,
         staffId: parsed.data.staffId || null,

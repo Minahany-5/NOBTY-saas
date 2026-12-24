@@ -32,11 +32,14 @@ export function QueueJoinForm({
   locale,
   services,
   staff,
+  branches = [],
 }: {
   slug: string;
   locale: Locale;
   services: { id: string; name: string; nameAr: string | null; durationMinutes: number }[];
   staff: { id: string; name: string }[];
+  /** Only sent when the business has more than one branch. */
+  branches?: { id: string; name: string }[];
 }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(joinQueueAction, {});
 
@@ -91,6 +94,22 @@ export function QueueJoinForm({
             {services.map((service) => (
               <option key={service.id} value={service.id}>
                 {locale === "ar" && service.nameAr ? service.nameAr : service.name} · {service.durationMinutes}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+      {branches.length > 1 ? (
+        <div className="field">
+          <label className="label" htmlFor="queue-branch">
+            {t(locale, "common.branch")}
+          </label>
+          {/* Without a branch the ticket cannot be routed to the branch manager. */}
+          <select id="queue-branch" name="branchId" className="select" required defaultValue="">
+            <option value="">—</option>
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name}
               </option>
             ))}
           </select>

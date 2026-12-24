@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { Scissors, Users } from "lucide-react";
 import { db } from "@/db";
-import { businesses, customers, queueEntries, services, staff } from "@/db/schema";
+import { branches, businesses, customers, queueEntries, services, staff } from "@/db/schema";
 import { resolveLocale } from "@/lib/locale";
 import { translator } from "@/lib/i18n";
 import { Card } from "@/components/ui";
@@ -24,7 +24,7 @@ export default async function QueueJoinPage({ params }: { params: Promise<{ slug
   const locale = await resolveLocale(business.locale === "ar" ? "ar" : "en");
   const t = translator(locale);
 
-  const [serviceRows, staffRows, live] = await Promise.all([
+  const [serviceRows, staffRows, branchRows, live] = await Promise.all([
     db
       .select({ id: services.id, name: services.name, nameAr: services.nameAr, durationMinutes: services.durationMinutes })
       .from(services)
@@ -34,6 +34,11 @@ export default async function QueueJoinPage({ params }: { params: Promise<{ slug
       .select({ id: staff.id, name: staff.name })
       .from(staff)
       .where(and(eq(staff.businessId, business.id), eq(staff.isActive, true))),
+    db
+      .select({ id: branches.id, name: branches.name })
+      .from(branches)
+      .where(and(eq(branches.businessId, business.id), eq(branches.isActive, true)))
+      .orderBy(asc(branches.name)),
     db
       .select({
         ticketNumber: queueEntries.ticketNumber,
@@ -90,6 +95,7 @@ export default async function QueueJoinPage({ params }: { params: Promise<{ slug
           locale={locale}
           services={serviceRows}
           staff={staffRows}
+          branches={branchRows}
         />
         <p className="mt-3 flex items-center justify-center gap-1 text-[11px] muted">
           <Users size={12} />
