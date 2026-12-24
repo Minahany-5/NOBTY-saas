@@ -40,6 +40,9 @@ EN/AR interface with RTL and light/dark themes.
   the `super_admin` account were written by the deployment, then read back through SQL.
 - `/dashboard` and `/admin` redirect unauthenticated visitors to `/login?next=…`.
 - `scripts/check-secrets.mjs` and `scripts/preflight.mjs` run clean.
+- Post-login routing: `npm run test:redirects` (30 checks) plus local HTTP checks — `/dashboard`,
+  `/admin` and `/onboarding` answer `307 → /login?next=…` when signed out, `/login?next=/b/<slug>`
+  drops the `next` field, and `/login?next=/dashboard/appointments` keeps it.
 
 Not exercised over HTTP: authenticated server-action submits (register, create booking, call the
 next ticket). They are typechecked and their database effects were proven by SQL, but nobody has
@@ -96,6 +99,16 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CRON_SECRET"
 
 `scripts/e2e-crud.mjs` needs a reachable Postgres. It refuses a remote database unless
 `ALLOW_REMOTE_DB=1` is set, because it deletes the tenants it creates.
+
+## Post-login routing
+
+`src/lib/redirects.ts` owns the rules: platform admins → `/admin`, business members →
+`/dashboard`, accounts with no business → `/onboarding`, and a `?next=` value is honoured only
+when it is a signed-in path. Public links (`/b/…`, `/q/…`, `/display/…`, `/booking/…`,
+`/track/…`) are never valid post-login targets — that is what sent people to a 404 on the demo
+tenant `/b/the-cut`. The marketing page links the demo tenant only when `SEED_DEMO_DATA=true`
+(`src/lib/showcase.ts`), so production never advertises a business that was not seeded. Public
+booking routes are unchanged.
 
 ## Design decisions worth keeping
 
