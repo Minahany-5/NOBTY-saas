@@ -31,7 +31,6 @@ const NEVER_NEXT = [
   "/forgot-password",
   "/reset-password",
   "/verify-email",
-  "/onboarding",
   "/api",
 ];
 

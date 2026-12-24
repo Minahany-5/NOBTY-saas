@@ -41,7 +41,7 @@ check("rejects ticket tracking", safeNextPath("/track/abc123"), null);
 
 check("rejects auth pages", safeNextPath("/login"), null);
 check("rejects register", safeNextPath("/register"), null);
-check("rejects onboarding", safeNextPath("/onboarding"), null);
+check("keeps onboarding (a user without a business was heading there)", safeNextPath("/onboarding"), "/onboarding");
 check("rejects API routes", safeNextPath("/api/cron/notifications"), null);
 
 check("rejects absolute URLs", safeNextPath("https://evil.example/b/x"), null);
@@ -74,6 +74,7 @@ check("owner keeps a deep dashboard link", loginDestination(owner, "/dashboard/a
 check("admin lands on the console", loginDestination(admin, null), "/admin");
 check("admin ignores a public booking link", loginDestination(admin, "/b/the-cut"), "/admin");
 check("new account lands on onboarding", loginDestination(fresh, null), "/onboarding");
+check("new account keeps an explicit onboarding next", loginDestination(fresh, "/onboarding"), "/onboarding");
 check("new account ignores a public booking link", loginDestination(fresh, "/b/the-cut"), "/onboarding");
 
 /* ---------------------------- source guardrails --------------------------- */

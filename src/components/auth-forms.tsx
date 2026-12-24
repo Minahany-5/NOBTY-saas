@@ -31,7 +31,17 @@ function ErrorBanner({ code, locale }: { code?: string; locale: Locale }) {
   return (
     <div className="alert alert-error flex items-start gap-2">
       <AlertCircle size={15} className="mt-0.5 shrink-0" />
-      <span>{t(locale, key)}</span>
+      <span>
+        {t(locale, key)}
+        {code === "exists" ? (
+          <>
+            {" "}
+            <Link href="/login" className="font-semibold underline">
+              {t(locale, "nav.login")}
+            </Link>
+          </>
+        ) : null}
+      </span>
     </div>
   );
 }
