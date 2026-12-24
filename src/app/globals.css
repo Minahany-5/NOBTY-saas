@@ -482,6 +482,18 @@ body {
     color: #bbf7d0;
   }
 
+  .alert-warning {
+    background: #fef3c7;
+    border-color: #fcd34d;
+    color: #78350f;
+  }
+
+  .dark .alert-warning {
+    background: rgba(120, 53, 15, 0.24);
+    border-color: rgba(252, 211, 77, 0.3);
+    color: #fde68a;
+  }
+
   .slot {
     border: 1px solid var(--border);
     background: var(--surface);

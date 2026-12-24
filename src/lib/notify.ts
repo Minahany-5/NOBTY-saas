@@ -33,8 +33,13 @@ export type QueueNotification = {
 const BACKOFF_MINUTES = [1, 5, 30, 120, 240];
 const MAX_ATTEMPTS = 5;
 
+/** True only when an outbound email provider is wired up on this deployment. */
+export function emailDeliveryEnabled(): boolean {
+  return Boolean(emailConfig().apiKey);
+}
+
 function channelConfigured(channel: NotificationChannel): boolean {
-  if (channel === "email") return Boolean(emailConfig().apiKey);
+  if (channel === "email") return emailDeliveryEnabled();
   if (channel === "whatsapp") {
     const config = whatsappConfig();
     return Boolean(config.token && config.phoneNumberId);
