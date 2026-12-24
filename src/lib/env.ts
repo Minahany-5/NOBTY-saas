@@ -69,8 +69,25 @@ export function aiConfig() {
 
 export function emailConfig() {
   const smtp = smtpConfig();
+  const apiKey = env("RESEND_API_KEY");
+  const requested = (env("EMAIL_TRANSPORT") ?? "").toLowerCase();
+  const transport: "resend" | "smtp" | "none" =
+    requested === "smtp"
+      ? smtp.host && smtp.pass
+        ? "smtp"
+        : "none"
+      : requested === "resend"
+        ? apiKey
+          ? "resend"
+          : "none"
+        : apiKey
+          ? "resend"
+          : smtp.host && smtp.pass
+            ? "smtp"
+            : "none";
   return {
-    apiKey: env("RESEND_API_KEY"),
+    apiKey,
+    transport,
     // Without Resend the sensible sender is the SMTP mailbox itself.
     from: env("EMAIL_FROM") ?? (smtp.user ? `NOBTY <${smtp.user}>` : "NOBTY <onboarding@resend.dev>"),
     replyTo: env("EMAIL_REPLY_TO"),
@@ -118,8 +135,8 @@ export function integrationStatus() {
   const ai = aiConfig();
   return {
     email: {
-      configured: Boolean(mail.apiKey) || Boolean(mail.smtp.host && mail.smtp.pass),
-      transport: mail.apiKey ? "resend" : mail.smtp.host ? "smtp" : "none",
+      configured: mail.transport !== "none",
+      transport: mail.transport,
       from: mail.from,
       webhook: Boolean(mail.webhookSecret),
     },

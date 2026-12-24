@@ -11,8 +11,8 @@ rule-based answer.
 
 ## Email — Resend (domain) or SMTP (no domain)
 
-Two interchangeable transports. `RESEND_API_KEY` wins when both are set; otherwise the SMTP relay is
-used. `integrationStatus().email.transport` reports which one is live.
+Two interchangeable transports. `EMAIL_TRANSPORT=resend|smtp` forces one; otherwise
+`RESEND_API_KEY` wins when both are set and the SMTP relay is used when only that is configured. `integrationStatus().email.transport` reports which one is live.
 
 | SMTP variable | Purpose |
 | --- | --- |

@@ -35,8 +35,7 @@ const MAX_ATTEMPTS = 5;
 
 /** True only when an outbound email provider is wired up on this deployment. */
 export function emailDeliveryEnabled(): boolean {
-  const config = emailConfig();
-  return Boolean(config.apiKey) || Boolean(config.smtp.host && config.smtp.pass);
+  return emailConfig().transport !== "none";
 }
 
 function channelConfigured(channel: NotificationChannel): boolean {
@@ -80,10 +79,10 @@ export async function queueNotification(input: QueueNotification): Promise<void>
 
 async function sendEmail(to: string, subject: string, body: string): Promise<void> {
   const config = emailConfig();
-  if (!config.apiKey) {
-    if (!config.smtp.host || !config.smtp.pass) {
-      throw new Error("No email provider is configured (RESEND_API_KEY or SMTP_*)");
-    }
+  if (config.transport === "none") {
+    throw new Error("No email provider is configured (RESEND_API_KEY or SMTP_*, see EMAIL_TRANSPORT)");
+  }
+  if (config.transport === "smtp") {
     const { createTransport } = await import("nodemailer");
     const transport = createTransport({
       host: config.smtp.host,
