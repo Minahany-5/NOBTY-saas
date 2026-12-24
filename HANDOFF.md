@@ -52,7 +52,8 @@ Optional: `RESEND_*`, `WHATSAPP_*`, `AI_*`.
 4. **Provider keys**: Resend (email + webhook), Meta WhatsApp Cloud API (token, templates,
    webhook, app secret), one AI provider. Until then messages stay `queued` by design.
 5. **Legal review** of `/privacy` and `/terms` — both are drafts.
-6. **First-run content**: create plans in `/admin/plans`, then onboard the first business.
+6. **First run**: the Free/Pro/Business plans and the super-admin account seed themselves on the
+   first authenticated request (`src/lib/boot.ts`); just sign in and onboard the first business.
 7. Optional: move the two `analytics_events`-based reports to materialised views once a tenant
    passes ~100k appointments.
 
