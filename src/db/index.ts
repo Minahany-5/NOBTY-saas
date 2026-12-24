@@ -33,6 +33,23 @@ function sslFor(connectionString: string) {
   return isRemote ? { rejectUnauthorized: false } : undefined;
 }
 
+/**
+ * `pg` re-parses `connectionString` and lets the URL's `sslmode` win over the
+ * `ssl` option passed next to it. Strip the TLS parameters so the decision made
+ * by `sslFor` is the only one in play.
+ */
+function withoutTlsParams(connectionString: string): string {
+  try {
+    const url = new URL(connectionString);
+    for (const key of ["sslmode", "ssl", "uselibpqcompat", "sslcert", "sslkey", "sslrootcert", "sslpassword"]) {
+      url.searchParams.delete(key);
+    }
+    return url.toString();
+  } catch {
+    return connectionString;
+  }
+}
+
 export function getPool(): Pool {
   if (!globalForDb.__nobtyPool) {
     const connectionString = process.env.DATABASE_URL;
@@ -41,7 +58,7 @@ export function getPool(): Pool {
     }
     const max = Number(process.env.DATABASE_POOL_MAX ?? 10);
     globalForDb.__nobtyPool = new Pool({
-      connectionString,
+      connectionString: withoutTlsParams(connectionString),
       ssl: sslFor(connectionString),
       max: Number.isFinite(max) && max > 0 ? Math.min(max, 50) : 10,
       idleTimeoutMillis: 30_000,
