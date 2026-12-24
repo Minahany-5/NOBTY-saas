@@ -68,11 +68,30 @@ export function aiConfig() {
 }
 
 export function emailConfig() {
+  const smtp = smtpConfig();
   return {
     apiKey: env("RESEND_API_KEY"),
-    from: env("EMAIL_FROM") ?? "NOBTY <onboarding@resend.dev>",
+    // Without Resend the sensible sender is the SMTP mailbox itself.
+    from: env("EMAIL_FROM") ?? (smtp.user ? `NOBTY <${smtp.user}>` : "NOBTY <onboarding@resend.dev>"),
     replyTo: env("EMAIL_REPLY_TO"),
     webhookSecret: env("RESEND_WEBHOOK_SECRET"),
+    smtp,
+  };
+}
+
+/**
+ * Generic SMTP transport, so a mailbox can send to real customers even when no
+ * domain is verified with an email API. Works with Gmail app passwords, Brevo,
+ * SendGrid, Mailgun, Amazon SES or any relay.
+ */
+export function smtpConfig() {
+  const port = Number(env("SMTP_PORT") ?? 587) || 587;
+  return {
+    host: env("SMTP_HOST") ?? "",
+    port,
+    secure: (env("SMTP_SECURE") ?? "").toLowerCase() === "true" || port === 465,
+    user: env("SMTP_USER") ?? "",
+    pass: env("SMTP_PASS") ?? "",
   };
 }
 
@@ -98,7 +117,12 @@ export function integrationStatus() {
   const wa = whatsappConfig();
   const ai = aiConfig();
   return {
-    email: { configured: Boolean(mail.apiKey), from: mail.from, webhook: Boolean(mail.webhookSecret) },
+    email: {
+      configured: Boolean(mail.apiKey) || Boolean(mail.smtp.host && mail.smtp.pass),
+      transport: mail.apiKey ? "resend" : mail.smtp.host ? "smtp" : "none",
+      from: mail.from,
+      webhook: Boolean(mail.webhookSecret),
+    },
     whatsapp: {
       configured: Boolean(wa.token && wa.phoneNumberId),
       displayNumber: wa.displayNumber ?? null,

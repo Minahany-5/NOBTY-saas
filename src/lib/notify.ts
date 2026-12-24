@@ -35,7 +35,8 @@ const MAX_ATTEMPTS = 5;
 
 /** True only when an outbound email provider is wired up on this deployment. */
 export function emailDeliveryEnabled(): boolean {
-  return Boolean(emailConfig().apiKey);
+  const config = emailConfig();
+  return Boolean(config.apiKey) || Boolean(config.smtp.host && config.smtp.pass);
 }
 
 function channelConfigured(channel: NotificationChannel): boolean {
@@ -79,7 +80,33 @@ export async function queueNotification(input: QueueNotification): Promise<void>
 
 async function sendEmail(to: string, subject: string, body: string): Promise<void> {
   const config = emailConfig();
-  if (!config.apiKey) throw new Error("RESEND_API_KEY is not configured");
+  if (!config.apiKey) {
+    if (!config.smtp.host || !config.smtp.pass) {
+      throw new Error("No email provider is configured (RESEND_API_KEY or SMTP_*)");
+    }
+    const { createTransport } = await import("nodemailer");
+    const transport = createTransport({
+      host: config.smtp.host,
+      port: config.smtp.port,
+      secure: config.smtp.secure,
+      auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
+    });
+    try {
+      await transport.sendMail({
+        from: config.from,
+        to,
+        subject,
+        text: body,
+        ...(config.replyTo ? { replyTo: config.replyTo } : {}),
+      });
+    } finally {
+      transport.close();
+    }
+    return;
+  }
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {

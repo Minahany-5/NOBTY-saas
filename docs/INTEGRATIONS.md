@@ -9,6 +9,25 @@ rule-based answer.
 
 ---
 
+## Email — Resend (domain) or SMTP (no domain)
+
+Two interchangeable transports. `RESEND_API_KEY` wins when both are set; otherwise the SMTP relay is
+used. `integrationStatus().email.transport` reports which one is live.
+
+| SMTP variable | Purpose |
+| --- | --- |
+| `SMTP_HOST` | Relay host, e.g. `smtp.gmail.com`, `smtp-relay.brevo.com`, `smtp.sendgrid.net`. |
+| `SMTP_PORT` | `587` (STARTTLS) or `465` (implicit TLS). |
+| `SMTP_SECURE` | `true` forces implicit TLS; default follows the port. |
+| `SMTP_USER` / `SMTP_PASS` | Relay credentials — for Gmail use the mailbox and a 16-character app password. |
+
+`EMAIL_FROM` defaults to `NOBTY <SMTP_USER>` when only SMTP is configured. Sending through a
+mailbox (Gmail, Brevo single-sender, SendGrid single-sender) needs no domain and works for real
+customers, with the caveats of a free mailbox: Gmail caps at ~500 recipients/day, there is no
+branded `no-reply@yourdomain` sender, and a burst of complaints can get the mailbox rate-limited.
+Move to Resend + a verified domain before scaling. The Resend webhook (bounce/complaint feedback)
+does not apply to SMTP delivery.
+
 ## Email — Resend
 
 | Variable | Purpose |

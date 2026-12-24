@@ -26,7 +26,7 @@ export default async function AdminSettingsPage() {
 
   const integrationRows = [
     { label: "Database", ok: integrations.database.configured, note: "DATABASE_URL" },
-    { label: "Email (Resend)", ok: integrations.email.configured, note: integrations.email.from },
+    { label: `Email (${integrations.email.transport})`, ok: integrations.email.configured, note: integrations.email.from },
     { label: "WhatsApp Cloud", ok: integrations.whatsapp.configured, note: integrations.whatsapp.displayNumber ?? "WHATSAPP_*" },
     { label: "AI provider", ok: integrations.ai.configured, note: `${integrations.ai.provider}${integrations.ai.model ? ` · ${integrations.ai.model}` : ""}` },
     { label: "Cron secret", ok: integrations.cron.configured, note: `scheduler: ${integrations.cron.scheduler ? "on" : "off"}` },
