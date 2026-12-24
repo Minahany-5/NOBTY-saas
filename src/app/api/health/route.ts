@@ -4,6 +4,23 @@ import { db, hasDatabase } from "@/db";
 
 export const dynamic = "force-dynamic";
 
+/** Drizzle wraps driver errors; walk the cause chain so the real reason shows. */
+function describe(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  while (current && parts.length < 4) {
+    if (current instanceof Error) {
+      const code = (current as Error & { code?: string }).code;
+      parts.push(code ? `${code}: ${current.message}` : current.message);
+      current = (current as Error & { cause?: unknown }).cause;
+    } else {
+      parts.push(String(current));
+      break;
+    }
+  }
+  return parts.join(" <- ").slice(0, 300) || "unknown";
+}
+
 export async function GET(request: Request) {
   const startedAt = Date.now();
   let database: "up" | "down" | "unconfigured" = "unconfigured";
@@ -15,7 +32,7 @@ export async function GET(request: Request) {
       database = "up";
     } catch (error) {
       database = "down";
-      detail = error instanceof Error ? error.message.slice(0, 200) : "unknown";
+      detail = describe(error);
     }
   } else {
     detail = "DATABASE_URL is not set";
