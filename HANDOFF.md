@@ -21,8 +21,21 @@ EN/AR interface with RTL and light/dark themes.
 | Migrations | `0000` schema + `0001` RLS/guards applied and recorded in `_nobty_migrations` |
 | Double-booking guard | verified against the live DB — overlapping insert rejected with `23P01` |
 | Vercel project | `nobty` (`prj_3ftlT4iBoNZtlYZXYh3fOsLAyKCn`), production deployment READY |
-| Public URL | **blocked by Vercel Deployment Protection** — see “Open work” §1 |
+| Public URL | **https://nobty-seven.vercel.app** — open to the public |
+| `/api/health` | **ok** — database `up`, ~0.7 s cold |
+| Deployment protection | disabled (was blocking every `*.vercel.app` URL) |
 | Email / WhatsApp / AI | code complete, **no provider keys configured** |
+
+## Verified against the live deployment
+
+- `GET /api/health?html=1` → `Database: up`.
+- A temporary tenant created through SQL rendered at `/b/<slug>` (booking wizard) and
+  `/display/<slug>` (queue board), then 404'd after deletion — the app reads the real database.
+- `/`, `/login`, `/register`, `/privacy`, `/terms` render without errors.
+- Overlapping insert for the same staff member rejected by Postgres (`23P01`) against the
+  production database; the two tenants used the same clock slot without colliding; deleting a
+  business cascaded to its branches, staff, services, customers and appointments.
+- `scripts/check-secrets.mjs` and `scripts/preflight.mjs` run clean.
 
 ## Repo
 
@@ -42,19 +55,17 @@ Optional: `RESEND_*`, `WHATSAPP_*`, `AI_*`.
 
 ## Open work
 
-1. **Turn off Deployment Protection** (blocks everything): Vercel → project `nobty` →
-   Settings → Deployment Protection → Vercel Authentication → Disabled. Until then every
-   `*.vercel.app` URL redirects to a Vercel login, including `/api/health` and the public
-   booking pages. Attaching a custom domain also bypasses it; update `APP_URL` and redeploy.
-2. **Set a real domain** and regenerate printed QR codes afterwards.
-3. **Wire an external scheduler** to `POST /api/cron/notifications` every 5–10 minutes with
+1. **Set a real domain** (`nobty-seven.vercel.app` is the placeholder in `APP_URL`) and
+   regenerate printed QR codes afterwards. Redeploy after changing `APP_URL`: env vars are
+   bound at deploy time.
+2. **Wire an external scheduler** to `POST /api/cron/notifications` every 5–10 minutes with
    `Authorization: Bearer $CRON_SECRET` (Vercel Hobby cron runs once a day only).
-4. **Provider keys**: Resend (email + webhook), Meta WhatsApp Cloud API (token, templates,
+3. **Provider keys**: Resend (email + webhook), Meta WhatsApp Cloud API (token, templates,
    webhook, app secret), one AI provider. Until then messages stay `queued` by design.
-5. **Legal review** of `/privacy` and `/terms` — both are drafts.
-6. **First run**: the Free/Pro/Business plans and the super-admin account seed themselves on the
+4. **Legal review** of `/privacy` and `/terms` — both are drafts.
+5. **First run**: the Free/Pro/Business plans and the super-admin account seed themselves on the
    first authenticated request (`src/lib/boot.ts`); just sign in and onboard the first business.
-7. Optional: move the two `analytics_events`-based reports to materialised views once a tenant
+6. Optional: move the two `analytics_events`-based reports to materialised views once a tenant
    passes ~100k appointments.
 
 ## Verification runbook
@@ -84,6 +95,13 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CRON_SECRET"
 - Links are built from `APP_URL`, never from the `Host` header.
 - Billing is manual by design: proof upload, super-admin approval, no card data anywhere.
 - A `"use server"` module may only export async functions — keep helpers out of `src/actions`.
+- **The Supabase pooler host carries a cluster number.** This project is on
+  `aws-1-eu-central-1.pooler.supabase.com`; `aws-0-…` answers
+  `(ENOTFOUND) tenant/user postgres.<ref> not found`. Always copy the URL from the dashboard.
+- **`pg` lets the URL's `sslmode` override the `ssl` option.** `src/db/index.ts` therefore strips
+  the TLS query parameters (`sslmode=require` on this pooler fails with
+  `SELF_SIGNED_CERT_IN_CHAIN`) and decides TLS itself; `sslmode=verify-full` opts into
+  certificate verification.
 
 ## Map
 

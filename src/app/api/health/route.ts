@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
-import { Client } from "pg";
 import { db, hasDatabase } from "@/db";
 
 export const dynamic = "force-dynamic";
@@ -20,58 +19,6 @@ function describe(error: unknown): string {
     }
   }
   return parts.join(" <- ").slice(0, 300) || "unknown";
-}
-
-/**
- * Connection diagnostics for `?probe=1`. Each attempt opens a short-lived
- * client with a different TLS posture so a deployment can tell a credential
- * problem from a certificate one. Never returns the connection string.
- */
-async function probe(hosts: string[]): Promise<{ label: string; ok: boolean; ms: number; error?: string }[]> {
-  const url = process.env.DATABASE_URL ?? "";
-  const parsed = url ? new URL(url.replace(/^postgres(ql)?:\/\//, "http://")) : null;
-
-  const targets: { label: string; connectionString: string; ssl: { rejectUnauthorized: boolean } }[] = [];
-  for (const host of hosts) {
-    if (!parsed) break;
-    const [hostname, port] = host.split(":");
-    const clone = new URL(parsed.toString());
-    clone.hostname = hostname;
-    if (port) clone.port = port;
-    const connectionString = clone.toString().replace(/^http:\/\//, "postgresql://");
-    targets.push({
-      label: `${host} (as configured)`,
-      connectionString,
-      ssl: { rejectUnauthorized: false },
-    });
-  }
-  if (parsed) {
-    targets.push({ label: "DATABASE_URL as configured", connectionString: url, ssl: { rejectUnauthorized: false } });
-    targets.push({ label: "DATABASE_URL without ssl verify", connectionString: `${url}${url.includes("?") ? "&" : "?"}sslmode=no-verify`, ssl: { rejectUnauthorized: false } });
-  }
-
-  const results: { label: string; ok: boolean; ms: number; error?: string }[] = [];
-  for (const target of targets) {
-    const startedAt = Date.now();
-    const client = new Client({
-      connectionString: target.connectionString,
-      ssl: target.ssl,
-      connectionTimeoutMillis: 8_000,
-      application_name: "nobty-probe",
-    });
-    try {
-      await client.connect();
-      await client.query("select 1");
-      results.push({ label: target.label, ok: true, ms: Date.now() - startedAt });
-    } catch (error) {
-      const code = (error as { code?: string }).code;
-      const message = error instanceof Error ? error.message : String(error);
-      results.push({ label: target.label, ok: false, ms: Date.now() - startedAt, error: code ? `${code}: ${message}` : message });
-    } finally {
-      await client.end().catch(() => {});
-    }
-  }
-  return results;
 }
 
 export async function GET(request: Request) {
@@ -95,17 +42,7 @@ export async function GET(request: Request) {
 
   // Ops convenience: ?html=1 renders the same facts as a page, so the check is
   // readable from a browser or a monitoring tool that only accepts HTML.
-  const params = new URL(request.url).searchParams;
-  if (params.get("probe") === "1") {
-    const hosts = (params.get("hosts") ?? "")
-      .split(",")
-      .map((host) => host.trim())
-      .filter(Boolean);
-    const attempts = await probe(hosts);
-    return NextResponse.json({ attempts }, { status: 200, headers: { "Cache-Control": "no-store" } });
-  }
-
-  if (params.get("html") === "1") {
+  if (new URL(request.url).searchParams.get("html") === "1") {
     const escape = (value: string) =>
       value.replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char] ?? char);
     const body = `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>NOBTY status</title>

@@ -85,7 +85,7 @@ All secrets are server environment variables read at request time by `src/lib/en
 
 | Variable | Notes |
 | --- | --- |
-| `DATABASE_URL` | Supabase transaction pooler, append `?uselibpqcompat=true&sslmode=require` |
+| `DATABASE_URL` | Supabase **transaction pooler** URL, copied from Project Settings → Database. The host carries a cluster number (`aws-0-…` or `aws-1-…`) that is specific to the project — guessing it yields `(ENOTFOUND) tenant/user postgres.<ref> not found`. TLS is decided in `src/db/index.ts`; `sslmode` in the URL is ignored there. |
 | `APP_URL` | Public https address; links are never built from the request Host header |
 | `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | Created on first start; 12+ characters |
 | `CRON_SECRET` | `openssl rand -base64 32`, bearer token for `/api/cron/notifications` |
