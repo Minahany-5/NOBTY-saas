@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { sessions, users, type User } from "@/db/schema";
 import { newToken, sha256 } from "./security";
+import { safeNextPath } from "./redirects";
 
 export const SESSION_COOKIE = "nobty_session";
 const SESSION_DAYS = 30;
@@ -84,7 +85,8 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
 export async function requireUser(nextPath?: string): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) {
-    redirect(nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : "/login");
+    const next = safeNextPath(nextPath);
+    redirect(next ? `/login?next=${encodeURIComponent(next)}` : "/login");
   }
   return user;
 }

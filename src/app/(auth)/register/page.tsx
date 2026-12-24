@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/session";
+import { getAuthContext } from "@/lib/tenant";
+import { homeFor } from "@/lib/redirects";
 import { resolveLocale } from "@/lib/locale";
 import { translator } from "@/lib/i18n";
 import { RegisterForm } from "@/components/auth-forms";
@@ -11,7 +13,10 @@ export default async function RegisterPage() {
   const locale = await resolveLocale();
   const t = translator(locale);
   const user = await getSessionUser();
-  if (user) redirect("/dashboard");
+  if (user) {
+    const ctx = await getAuthContext();
+    redirect(homeFor({ role: user.role, hasBusiness: Boolean(ctx) }));
+  }
 
   return (
     <div className="card card-pad">

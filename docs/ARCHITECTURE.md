@@ -83,6 +83,25 @@ service buffer.
   is configured.
 - `DENY_FRAMING=1` adds `X-Frame-Options: DENY` and a CSP frame-ancestors directive.
 
+## Where a signed-in user lands
+
+`src/lib/redirects.ts` is the single source of truth, used by the login action, the login and
+register pages, and `requireUser`:
+
+- `homeFor({ role, hasBusiness })` — `super_admin` → `/admin`, a member of a business →
+  `/dashboard`, an account with no business → `/onboarding`.
+- `safeNextPath(value)` — accepts a same-origin path only when it belongs to the signed-in app.
+  It rejects absolute and protocol-relative URLs, backslash tricks, control characters, the auth
+  pages, `/api`, `/onboarding`, and everything public (`/b/…`, `/q/…`, `/display/…`,
+  `/booking/…`, `/track/…`). A booking link never needs a session, so bouncing someone to one
+  after sign-in is always wrong.
+- `loginDestination(subject, next)` — a valid `next` wins, otherwise `homeFor`.
+
+Public booking routes themselves are untouched: `/b/[slug]`, `/booking/[token]`, `/q/[slug]`,
+`/track/[token]` and `/display/[slug]` stay anonymous. The marketing page only advertises the
+demo tenant when `SEED_DEMO_DATA=true`, so production never links to a showcase business that
+was not seeded. `npm run test:redirects` covers all of these rules.
+
 ## Localisation
 
 `src/lib/i18n.ts` holds one dictionary keyed by message id, with `en` and `ar` values, plus

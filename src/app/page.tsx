@@ -16,6 +16,7 @@ import { db } from "@/db";
 import { subscriptionPlans } from "@/db/schema";
 import { DEFAULT_PLANS } from "@/lib/boot";
 import { getSessionUser } from "@/lib/session";
+import { demoBusinessSlug } from "@/lib/showcase";
 import { resolveLocale, resolveTheme } from "@/lib/locale";
 import { translator } from "@/lib/i18n";
 import { formatMoney } from "@/lib/format";
@@ -77,6 +78,9 @@ export default async function LandingPage() {
   const theme = await resolveTheme();
   const t = translator(locale);
   const [plans, user] = await Promise.all([loadPlans(), getSessionUser()]);
+  // Only advertise the showcase tenant when demo data was actually seeded,
+  // otherwise production would link visitors to a 404.
+  const demoSlug = demoBusinessSlug();
 
   const features = [
     { icon: CalendarCheck, title: t("landing.feature.booking.title"), body: t("landing.feature.booking.body") },
@@ -108,9 +112,11 @@ export default async function LandingPage() {
             <a className="btn btn-ghost" href="#pricing">
               {t("nav.pricing")}
             </a>
-            <Link className="btn btn-ghost" href="/b/the-cut">
-              {t("nav.queue")}
-            </Link>
+            {demoSlug ? (
+              <Link className="btn btn-ghost" href={`/b/${demoSlug}`}>
+                {t("nav.queue")}
+              </Link>
+            ) : null}
           </nav>
 
           <div className="flex items-center gap-1">
@@ -161,9 +167,15 @@ export default async function LandingPage() {
                   {t("landing.hero.cta")}
                   <ArrowRight size={16} />
                 </Link>
-                <Link className="btn btn-secondary" href="/b/the-cut">
-                  {t("landing.hero.secondary")}
-                </Link>
+                {demoSlug ? (
+                  <Link className="btn btn-secondary" href={`/b/${demoSlug}`}>
+                    {t("landing.hero.secondary")}
+                  </Link>
+                ) : (
+                  <Link className="btn btn-secondary" href="/login">
+                    {t("nav.login")}
+                  </Link>
+                )}
               </div>
               <dl className="mt-9 grid max-w-lg grid-cols-3 gap-4 text-sm">
                 {[

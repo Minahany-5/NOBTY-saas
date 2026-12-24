@@ -22,6 +22,7 @@ import { queueNotification } from "@/lib/notify";
 import { logAudit } from "@/lib/audit";
 import { initialisePlatform } from "@/lib/boot";
 import { resolveLocale } from "@/lib/locale";
+import { loginDestination } from "@/lib/redirects";
 
 export type AuthState = {
   error?: string;
@@ -34,12 +35,6 @@ export type AuthState = {
 const emailSchema = z.string().trim().toLowerCase().email().max(180);
 const passwordSchema = z.string().min(10).max(200);
 const nameSchema = z.string().trim().min(2).max(120);
-
-function safeNext(value: FormDataEntryValue | null): string | null {
-  if (typeof value !== "string") return null;
-  if (!value.startsWith("/") || value.startsWith("//")) return null;
-  return value;
-}
 
 async function sendAuthEmail(opts: {
   userId: string;
@@ -208,9 +203,15 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
   await createSession(user.id);
   await logAudit({ actorUserId: user.id, action: "auth.login" });
 
-  const next = safeNext(formData.get("next"));
-  if (next) redirect(next);
-  redirect(user.role === "super_admin" ? "/admin" : "/dashboard");
+  // Owners land on their dashboard, platform admins on /admin, and an account
+  // without a business on onboarding — unless a meaningful `next` was asked for.
+  const [membership] = await db
+    .select({ id: businessMembers.id })
+    .from(businessMembers)
+    .where(eq(businessMembers.userId, user.id))
+    .limit(1);
+
+  redirect(loginDestination({ role: user.role, hasBusiness: Boolean(membership) }, formData.get("next")));
 }
 
 export async function logoutAction(): Promise<void> {
