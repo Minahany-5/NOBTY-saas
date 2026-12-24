@@ -132,11 +132,20 @@ export type DeliveryResult = { processed: number; sent: number; failed: number; 
  * Drains the outbox. Rows are claimed with a conditional UPDATE, so two
  * instances (cron + in-process scheduler) never send the same message twice.
  */
-export async function deliverPending(limit = 25): Promise<DeliveryResult> {
+export async function deliverPending(
+  limit = 25,
+  options: { channel?: NotificationChannel } = {},
+): Promise<DeliveryResult> {
   const due = await db
     .select({ id: notifications.id, channel: notifications.channel })
     .from(notifications)
-    .where(and(eq(notifications.status, "queued"), lte(notifications.nextAttemptAt, new Date())))
+    .where(
+      and(
+        eq(notifications.status, "queued"),
+        lte(notifications.nextAttemptAt, new Date()),
+        options.channel ? eq(notifications.channel, options.channel) : undefined,
+      ),
+    )
     .orderBy(notifications.nextAttemptAt)
     .limit(limit);
 

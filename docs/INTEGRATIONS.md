@@ -27,6 +27,16 @@ rule-based answer.
 Without `RESEND_WEBHOOK_SECRET` the endpoint still accepts payloads — do not run that way in
 production.
 
+**Current production state (2026-12-24).** `RESEND_API_KEY` is set for production/preview/development,
+`EMAIL_FROM` is unset so mail goes out as `NOBTY <onboarding@resend.dev>`. Resend only lets that
+testing sender deliver to the mailbox that owns the Resend account; every other recipient is refused
+with a 403 and the outbox row records it in `last_error`. Verify a domain and set `EMAIL_FROM`
+before sending to real customers.
+
+Auth mail (verification, password reset) is drained inline by `sendAuthEmail` right after it is
+queued — `deliverPending(5, { channel: "email" })` — so it does not wait for the daily cron at
+06:00 UTC. Booking reminders still ride the outbox and the cron.
+
 ---
 
 ## WhatsApp — Meta Cloud API

@@ -18,7 +18,7 @@ import { createSession, destroySession, SESSION_COOKIE } from "@/lib/session";
 import { hashPassword, newToken, sha256, slugify, verifyPassword } from "@/lib/security";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { link, emailConfig } from "@/lib/env";
-import { queueNotification } from "@/lib/notify";
+import { deliverPending, queueNotification } from "@/lib/notify";
 import { logAudit } from "@/lib/audit";
 import { initialisePlatform } from "@/lib/boot";
 import { resolveLocale } from "@/lib/locale";
@@ -59,7 +59,12 @@ async function sendAuthEmail(opts: {
     body: `${opts.body}\n\n${link(path)}`,
     dedupeKey: `${opts.template}:${opts.userId}:${Date.now()}`,
   });
-  if (!emailConfig().apiKey && process.env.NODE_ENV !== "production") return link(path);
+  if (emailConfig().apiKey) {
+    // Auth mail must not wait for the daily cron — send it while the user waits.
+    await deliverPending(5, { channel: "email" }).catch(() => undefined);
+  } else if (process.env.NODE_ENV !== "production") {
+    return link(path);
+  }
   return undefined;
 }
 

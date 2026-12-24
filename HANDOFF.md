@@ -100,6 +100,14 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CRON_SECRET"
 `scripts/e2e-crud.mjs` needs a reachable Postgres. It refuses a remote database unless
 `ALLOW_REMOTE_DB=1` is set, because it deletes the tenants it creates.
 
+## Outbound email
+
+`RESEND_API_KEY` is configured in production. `sendAuthEmail` sends verification and reset mail
+inline (email-only drain) instead of waiting for the cron. `EMAIL_FROM` is still the Resend testing
+sender, which only reaches the account owner's mailbox — verify a domain and set `EMAIL_FROM` before
+onboarding real businesses. With no key at all, `/forgot-password` shows an honest notice instead of
+promising a link that never arrives.
+
 ## Post-login routing
 
 `src/lib/redirects.ts` owns the rules: platform admins → `/admin`, business members →
