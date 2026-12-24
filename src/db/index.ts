@@ -19,6 +19,20 @@ const globalForDb = globalThis as unknown as {
   __nobtyDb?: Database;
 };
 
+/**
+ * TLS for managed Postgres. Supabase's pooler presents a chain that Node does
+ * not trust from the default store, and the `sslmode` string is interpreted
+ * differently by every driver, so the decision is made here instead: any remote
+ * URL gets TLS, localhost does not. Pass `sslmode=verify-full` in the URL when
+ * you want the certificate verified.
+ */
+function sslFor(connectionString: string) {
+  const wantsVerification = /sslmode=verify-(ca|full)/.test(connectionString);
+  if (wantsVerification) return { rejectUnauthorized: true };
+  const isRemote = !/@(localhost|127\.0\.0\.1|\[::1\])/.test(connectionString);
+  return isRemote ? { rejectUnauthorized: false } : undefined;
+}
+
 export function getPool(): Pool {
   if (!globalForDb.__nobtyPool) {
     const connectionString = process.env.DATABASE_URL;
@@ -28,6 +42,7 @@ export function getPool(): Pool {
     const max = Number(process.env.DATABASE_POOL_MAX ?? 10);
     globalForDb.__nobtyPool = new Pool({
       connectionString,
+      ssl: sslFor(connectionString),
       max: Number.isFinite(max) && max > 0 ? Math.min(max, 50) : 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 15_000,

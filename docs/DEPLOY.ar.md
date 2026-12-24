@@ -40,7 +40,7 @@ select conname from pg_constraint where conname = 'appointments_no_staff_overlap
 
 | الاسم | مثال | ملاحظات |
 | --- | --- | --- |
-| `DATABASE_URL` | `postgresql://postgres.<ref>:<pwd>@aws-0-<region>.pooler.supabase.com:6543/postgres?uselibpqcompat=true&sslmode=require` | Transaction pooler. |
+| `DATABASE_URL` | `postgresql://postgres.<ref>:<pwd>@aws-1-<region>.pooler.supabase.com:6543/postgres?sslmode=require` | Transaction pooler. **لا تخمّن رقم العنقود**: انسخ الرابط من لوحة Supabase. مشروع هذا المستودع على `aws-1-eu-central-1`. |
 | `DATABASE_POOL_MAX` | `3` | لا ترفعه فوق 5 على Serverless. |
 | `APP_URL` | `https://nobty.example.com` | يُستخدم في الروابط والـ QR. لا تعتمد على ترويسة `Host`. |
 | `SUPER_ADMIN_EMAIL` | `you@example.com` | حساب مالك المنصّة. |
