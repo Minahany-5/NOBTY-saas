@@ -158,3 +158,19 @@ stored on the row.
   form posts; webhooks verify HMAC signatures with a constant-time compare.
 - `queues` polling is cached at the edge for five seconds, which is what keeps a
   free-tier deployment inside its invocation budget.
+
+## Measured capacity (24 December 2026)
+
+Row costs measured against the real schema with indexes (`pg_total_relation_size`
+delta over 3,000 rows each): appointments 418 B, queue tickets 300 B, customers
+259 B, notifications 319 B, audit rows 210 B. One customer visit (booking or
+walk-in + customer + reminder + audit row) therefore costs about 1.2 kB, and a
+business doing 60 visits a day writes roughly 2.2 MB a month (26 MB a year).
+
+Single-process load probe against the production build (20 concurrent clients,
+local PostgreSQL): `/api/queue/<token>` 182 req/s (p50 93 ms, p95 158 ms),
+`/b/<slug>` 90 req/s (p50 215 ms), `/display/<slug>` 103 req/s (p50 81 ms).
+
+Meters that actually bind on the current plans: Supabase free 500 MB storage and
+60 direct connections; Vercel Hobby 1M invocations, 4 active CPU-hours and
+360 GB-hours a month. See `docs/SECURITY-AUDIT.md` for the audit itself.
