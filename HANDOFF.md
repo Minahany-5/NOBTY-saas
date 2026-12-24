@@ -108,6 +108,26 @@ sender, which only reaches the account owner's mailbox — verify a domain and s
 onboarding real businesses. With no key at all, `/forgot-password` shows an honest notice instead of
 promising a link that never arrives.
 
+## Registration / dashboard SQL trap (fixed)
+
+A brand-new business used to land on the generic error page right after sign-up. The writes were
+fine — user, business, membership, branch, subscription and session all committed — and the failure
+was the **redirect target**: `monthStats()` grouped by a parameterised expression
+
+```sql
+select to_char(starts_at at time zone $1, 'YYYY-MM-DD'), count(*)
+group by to_char(starts_at at time zone $2, 'YYYY-MM-DD')
+```
+
+Drizzle binds a separate placeholder per occurrence, so Postgres cannot match the SELECT and GROUP
+BY expressions and rejects the query with SQLSTATE 42803 ("column must appear in the GROUP BY
+clause"). Only `/dashboard` and `/dashboard/analytics` call it, and until a business existed nobody
+had rendered them — the bug stayed hidden until the first owner signed up.
+
+Fixed by bucketing the day in a subquery (`bookings_by_day`) and grouping by the plain `day` column.
+`npm run test:sql` (part of `npm run verify`) now fails the build if a parameterised expression
+comes back into any `GROUP BY`.
+
 ## Post-login routing
 
 `src/lib/redirects.ts` owns the rules: platform admins → `/admin`, business members →

@@ -138,10 +138,14 @@ export async function monthStats(business: Business, now = new Date()): Promise<
     .orderBy(desc(sql`count(*)`))
     .limit(5);
 
-  const byDayRows = await db
+  // The day bucket is computed in a subquery on purpose: Postgres cannot prove that a
+  // parameterised GROUP BY expression is the same expression as the one in SELECT
+  // (each ${tz} becomes a different placeholder), so grouping over the plain column
+  // name keeps the query valid on every server. See "column must appear in the
+  // GROUP BY clause" (SQLSTATE 42803).
+  const bookingsByDay = db
     .select({
-      day: sql<string>`to_char(${appointments.startsAt} at time zone ${tz}, 'YYYY-MM-DD')`,
-      count: sql<number>`count(*)::int`,
+      day: sql<string>`to_char(${appointments.startsAt} at time zone ${tz}, 'YYYY-MM-DD')`.as("day"),
     })
     .from(appointments)
     .where(
@@ -151,8 +155,13 @@ export async function monthStats(business: Business, now = new Date()): Promise<
         sql`${appointments.status} <> 'cancelled'`,
       ),
     )
-    .groupBy(sql`to_char(${appointments.startsAt} at time zone ${tz}, 'YYYY-MM-DD')`)
-    .orderBy(sql`to_char(${appointments.startsAt} at time zone ${tz}, 'YYYY-MM-DD')`);
+    .as("bookings_by_day");
+
+  const byDayRows = await db
+    .select({ day: sql<string>`day`, count: sql<number>`count(*)::int` })
+    .from(bookingsByDay)
+    .groupBy(sql`day`)
+    .orderBy(sql`day`);
 
   const statusCount = (status: string) => Number(statusRows.find((r) => r.status === status)?.count ?? 0);
   const staffCount = Number(staffRow?.count ?? 0);

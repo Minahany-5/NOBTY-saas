@@ -127,3 +127,11 @@ timezone, not the server's).
 - Email and WhatsApp are fire-and-forget outbox rows. Without provider keys the rows stay
   `queued` and the UI shows the copy that *would* have been sent.
 - Analytics are first-party counters in `analytics_events`, not a third-party tracker.
+
+## Metrics and the dashboard
+
+`src/lib/metrics.ts` is the only place monthly numbers are computed; `/dashboard`,
+`/dashboard/analytics` and the assistant API all consume it. Grouping by a computed date bucket
+must happen over a subquery column, never over an expression that contains parameters: Postgres
+rejects `GROUP BY to_char(col at time zone $2, …)` when the SELECT list uses `$1`, because the two
+expressions are not provably identical (SQLSTATE 42803). See `scripts/test-sql-guards.mjs`.
