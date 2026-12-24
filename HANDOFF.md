@@ -20,7 +20,8 @@ EN/AR interface with RTL and light/dark themes.
 | Database | Supabase project `banemcacwqvxfjfnjbse` (eu-central-1), 19 tables, RLS enabled on all |
 | Migrations | `0000` schema + `0001` RLS/guards applied and recorded in `_nobty_migrations` |
 | Double-booking guard | verified against the live DB — overlapping insert rejected with `23P01` |
-| Vercel project | `nobty` (`prj_3ftlT4iBoNZtlYZXYh3fOsLAyKCn`), production deployment READY |
+| Vercel project | `nobty` (`prj_3ftlT4iBoNZtlYZXYh3fOsLAyKCn`); production `dpl_9spkQZ66esAXK9zACEcsgsrRmLC1` READY + promoted |
+| Cron | Vercel cron registered: `/api/cron/notifications` at `0 6 * * *` |
 | Public URL | **https://nobty-seven.vercel.app** — open to the public |
 | `/api/health` | **ok** — database `up`, ~0.7 s cold |
 | Deployment protection | disabled (was blocking every `*.vercel.app` URL) |
@@ -35,7 +36,20 @@ EN/AR interface with RTL and light/dark themes.
 - Overlapping insert for the same staff member rejected by Postgres (`23P01`) against the
   production database; the two tenants used the same clock slot without colliding; deleting a
   business cascaded to its branches, staff, services, customers and appointments.
+- The app's own bootstrap ran against production: 3 subscription plans, 3 platform settings and
+  the `super_admin` account were written by the deployment, then read back through SQL.
+- `/dashboard` and `/admin` redirect unauthenticated visitors to `/login?next=…`.
 - `scripts/check-secrets.mjs` and `scripts/preflight.mjs` run clean.
+
+Not exercised over HTTP: authenticated server-action submits (register, create booking, call the
+next ticket). They are typechecked and their database effects were proven by SQL, but nobody has
+clicked them in a browser yet — do that first in a real session.
+
+## First sign-in
+
+`SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` from the Vercel project env create the platform
+owner on first render. Change the password from `/dashboard/settings` right after the first
+login, and rotate the value in Vercel at the same time.
 
 ## Repo
 
