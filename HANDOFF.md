@@ -1,0 +1,101 @@
+# NOBTY — handoff
+
+_Last updated: 2026-12-24_
+
+Multi-tenant SaaS for barbershops, salons, spas and clinics: online booking with double-booking
+prevention, QR live queue, CRM + loyalty, staff and branches, analytics, AI assistant, email and
+WhatsApp notifications, manual subscription billing, a super-admin console, and a bilingual
+EN/AR interface with RTL and light/dark themes.
+
+---
+
+## Where things stand
+
+| Item | State |
+| --- | --- |
+| `npm run typecheck` | pass (0 errors) |
+| `npm run lint` | pass (0 problems) |
+| `npm run build` | pass (35 routes) |
+| `scripts/check-secrets.mjs` | pass |
+| Database | Supabase project `banemcacwqvxfjfnjbse` (eu-central-1), 19 tables, RLS enabled on all |
+| Migrations | `0000` schema + `0001` RLS/guards applied and recorded in `_nobty_migrations` |
+| Double-booking guard | verified against the live DB — overlapping insert rejected with `23P01` |
+| Vercel project | `nobty` (`prj_3ftlT4iBoNZtlYZXYh3fOsLAyKCn`), production deployment READY |
+| Public URL | **blocked by Vercel Deployment Protection** — see “Open work” §1 |
+| Email / WhatsApp / AI | code complete, **no provider keys configured** |
+
+## Repo
+
+- Branch under review: `arena/1bb3b805-nobty-saas` (pushed to GitHub).
+- `main` is untouched; merge when the checks below are green.
+- Never commit `.env*` (only `.env.example`), `node_modules`, `.next`, `*.tsbuildinfo`.
+
+## Environment variables
+
+Production values live in Vercel → Project → Settings → Environment Variables (Production
+only). Names and meaning are in `README.md` and `docs/INTEGRATIONS.md`. Nothing secret belongs
+in this file, in the repo, or in Preview environments.
+
+Required: `DATABASE_URL`, `APP_URL`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD`, `CRON_SECRET`.
+Recommended: `DATABASE_POOL_MAX=3`, `DENY_FRAMING=1`, `NOTIFICATION_SCHEDULER=1`.
+Optional: `RESEND_*`, `WHATSAPP_*`, `AI_*`.
+
+## Open work
+
+1. **Turn off Deployment Protection** (blocks everything): Vercel → project `nobty` →
+   Settings → Deployment Protection → Vercel Authentication → Disabled. Until then every
+   `*.vercel.app` URL redirects to a Vercel login, including `/api/health` and the public
+   booking pages. Attaching a custom domain also bypasses it; update `APP_URL` and redeploy.
+2. **Set a real domain** and regenerate printed QR codes afterwards.
+3. **Wire an external scheduler** to `POST /api/cron/notifications` every 5–10 minutes with
+   `Authorization: Bearer $CRON_SECRET` (Vercel Hobby cron runs once a day only).
+4. **Provider keys**: Resend (email + webhook), Meta WhatsApp Cloud API (token, templates,
+   webhook, app secret), one AI provider. Until then messages stay `queued` by design.
+5. **Legal review** of `/privacy` and `/terms` — both are drafts.
+6. **First-run content**: create plans in `/admin/plans`, then onboard the first business.
+7. Optional: move the two `analytics_events`-based reports to materialised views once a tenant
+   passes ~100k appointments.
+
+## Verification runbook
+
+```bash
+npm run verify                                   # typecheck + lint + build + secret scan
+node scripts/preflight.mjs                       # env sanity, prints names only
+DATABASE_URL=... node scripts/migrate.mjs        # idempotent
+DATABASE_URL=... ALLOW_REMOTE_DB=1 npm run e2e   # two tenants, isolation, overlap guard
+curl -s https://<domain>/api/health              # {"ok":true,...}
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CRON_SECRET" \
+  https://<domain>/api/cron/notifications        # 200; without the header 401
+```
+
+`scripts/e2e-crud.mjs` needs a reachable Postgres. It refuses a remote database unless
+`ALLOW_REMOTE_DB=1` is set, because it deletes the tenants it creates.
+
+## Design decisions worth keeping
+
+- Tenancy is a `business_id` column plus RLS with no policies; every query is scoped in SQL,
+  never filtered in JS. Public routes resolve a tenant by slug or token, never by id.
+- Booking safety is belt and braces: advisory lock inside the transaction, plus a GiST exclusion
+  constraint as a backstop, plus a re-check that ignores cancelled rows.
+- `db` and the pool are lazy Proxies so `next build` never opens a socket.
+- Server actions carry all authorisation; components are dumb. Anything with a rule lives in
+  `src/lib`.
+- Links are built from `APP_URL`, never from the `Host` header.
+- Billing is manual by design: proof upload, super-admin approval, no card data anywhere.
+- A `"use server"` module may only export async functions — keep helpers out of `src/actions`.
+
+## Map
+
+```
+src/app        routes: marketing, /b/[slug], /booking/[token], /q/[slug], /track, /display,
+               /dashboard/*, /admin/*, /api/*
+src/actions    server actions (auth, booking, catalog, crm, queue, billing, admin, settings)
+src/lib        booking, notify, ai, metrics, tenant, session, security, rate-limit, time,
+               format, i18n, audit, boot
+src/db         schema.ts (20 tables), index.ts (lazy pool)
+drizzle        SQL migrations (0000 schema, 0001 RLS + guards)
+scripts        migrate, e2e-crud, check-secrets, preflight
+docs           ARCHITECTURE.md, INTEGRATIONS.md, DEPLOY.ar.md
+```
+
+See `README.md` for the quick start and `docs/ARCHITECTURE.md` for the layer rules.
