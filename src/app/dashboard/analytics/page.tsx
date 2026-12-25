@@ -38,11 +38,16 @@ export default async function AnalyticsPage() {
           label={t("analytics.revenue")}
           value={formatMoney(stats.revenueMonth, ctx.business.currency, locale)}
           hint={
-            stats.walkIns > 0
-              ? `${stats.completed} ${locale === "ar" ? "موعد" : "appointments"} + ${stats.walkIns} ${
-                  locale === "ar" ? "بدون حجز" : "walk-ins"
-                }`
-              : `${stats.completed} ${locale === "ar" ? "موعد مكتمل" : "completed"}`
+            stats.revenueFromLedger
+              ? t("analytics.ledgerHint", {
+                  expected: formatMoney(stats.expectedMonth, ctx.business.currency, locale),
+                  owed: formatMoney(stats.outstandingMonth, ctx.business.currency, locale),
+                })
+              : stats.walkIns > 0
+                ? `${stats.completed} ${locale === "ar" ? "موعد" : "appointments"} + ${stats.walkIns} ${
+                    locale === "ar" ? "بدون حجز" : "walk-ins"
+                  }`
+                : `${stats.completed} ${locale === "ar" ? "موعد مكتمل" : "completed"}`
           }
         />
         <Kpi label={t("analytics.bookings")} value={formatNumber(stats.bookingsMonth, locale)} hint={`${stats.utilisationToday}% ${t("dashboard.kpi.utilisation")}`} />

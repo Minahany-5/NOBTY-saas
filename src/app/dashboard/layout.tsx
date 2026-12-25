@@ -33,6 +33,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     { href: "/dashboard", label: t("nav.overview"), icon: "dashboard" },
     { href: "/dashboard/appointments", label: t("nav.appointments"), icon: "calendar" },
     { href: "/dashboard/queue", label: t("nav.queueLive"), icon: "queue", badge: waiting || undefined },
+    { href: "/dashboard/finance", label: t("nav.finance"), icon: "wallet" },
     { href: "/dashboard/customers", label: t("nav.customers"), icon: "users" },
     { href: "/dashboard/catalog", label: t("nav.catalog"), icon: "catalog" },
     { href: "/dashboard/branches", label: t("nav.branches"), icon: "branches" },

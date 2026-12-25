@@ -10,9 +10,9 @@ takes money from businesses.
 - [ ] Subscription enforcement switched on (`SUBSCRIPTION_ENFORCEMENT=on`) and the policy
       explained to the first customers
 - [ ] Nightly subscription reconciliation running (`reconcileStatus` → `past_due`)
-- [ ] Dashboard revenue reads the ledger, not the row prices (P1-3)
-- [ ] Payment capture UI: full, partial, split, refund
-- [ ] End-of-day drawer screen per branch
+- [x] Dashboard revenue reads the ledger, not the row prices (P1-3, Priority 1)
+- [x] Payment capture UI: full, partial, split, discount, surcharge, refund, void
+- [x] End-of-day drawer screen per branch (with a difference and a note)
 - [ ] Onboarding run-through by a non-technical person; time it (target < 15 min)
 - [ ] Employee one-page training sheet printed for each branch (`OPERATIONS-GUIDE.md` §3)
 - [ ] Paper fallback sheet printed in every branch for outages
@@ -53,7 +53,7 @@ takes money from businesses.
       their customers; NOBTY is the processor) **[needs lawyer]**
 - [ ] Consent captured for marketing messages, separate from service messages **[needs lawyer]**
 - [ ] Data deletion request procedure (a business closes: what is deleted, when)
-- [ ] Data export procedure (a business asks for its data)
+- [ ] Data export procedure (a business asks for its data) — finance ledger CSV exists; a full business export does not
 - [ ] Retention periods defined (how long after closure is data kept)
 - [ ] Egypt-specific obligations reviewed: personal data protection law, consumer protection,
       e-commerce record keeping, tax invoicing **[needs lawyer]**

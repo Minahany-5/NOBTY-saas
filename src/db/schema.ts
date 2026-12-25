@@ -524,10 +524,35 @@ export const servicePayments = pgTable(
     index("service_payments_branch_time_idx").on(t.branchId, t.recordedAt),
     index("service_payments_appointment_idx").on(t.appointmentId),
     index("service_payments_queue_idx").on(t.queueEntryId),
-    check("service_payments_kind_check", sql`${t.kind} in ('charge','refund','adjustment')`),
+    check("service_payments_kind_check", sql`${t.kind} in ('charge','refund','adjustment','surcharge')`),
     check("service_payments_method_check", sql`${t.method} in ('cash','card','instapay','wallet','other')`),
     check("service_payments_status_check", sql`${t.status} in ('recorded','voided')`),
     check("service_payments_amount_check", sql`${t.amount} > 0`),
+  ],
+);
+
+export const cashReconciliations = pgTable(
+  "cash_reconciliations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
+    /** Local business day this drawer belongs to (YYYY-MM-DD in the branch zone). */
+    day: text("day").notNull(),
+    currency: text("currency").notNull().default("EGP"),
+    expectedCash: numeric("expected_cash", { precision: 10, scale: 2 }).notNull(),
+    countedCash: numeric("counted_cash", { precision: 10, scale: 2 }).notNull(),
+    difference: numeric("difference", { precision: 10, scale: 2 }).notNull(),
+    byMethod: jsonb("by_method").$type<Record<string, number>>(),
+    note: text("note"),
+    closedBy: uuid("closed_by").references(() => users.id, { onDelete: "set null" }),
+    closedAt: timestamp("closed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("cash_reconciliations_business_day_idx").on(t.businessId, t.day),
+    index("cash_reconciliations_branch_day_idx").on(t.branchId, t.day),
   ],
 );
 

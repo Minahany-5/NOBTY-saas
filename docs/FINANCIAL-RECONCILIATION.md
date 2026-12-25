@@ -25,25 +25,60 @@ Revenue is `sum(charge) − sum(refund) − sum(adjustment)`. **Nothing is ever 
 
 ## What is implemented and tested
 
-- The table, its constraints (`kind`, `method`, `status`, `amount > 0`) and indexes — migration `0005`.
-- `src/lib/payments-core.ts`: `summarise`, `splitPayment`, `balance`, `reconcileDrawer`,
-  `collectionRate`, `signedMinor` — 18 unit checks (`npm run test:payments`).
-- A `charge` row is written when a queue ticket closes as served, and when an appointment
-  is completed, carrying the snapshot price.
-- A `refund` row is written when a closed ticket is reopened inside the correction window,
-  so the reversal is visible instead of a silent edit.
+Status as of 25 December 2026 (branch `arena/1bb3b805-nobty-saas`, commit for Priority 1).
 
-## What is not implemented yet
+| Capability | Where | Evidence |
+|---|---|---|
+| Ledger table, constraints, indexes | `drizzle/0005`, `drizzle/0006` | 20/20 SQL integration checks |
+| Money arithmetic: quotes, discounts, surcharges, refunds, splits, voids | `src/lib/payments-core.ts` | 23/23 unit checks |
+| Input rules (amount parsing, over-payment, over-refund, discount ceiling, reasons) | `src/lib/finance-core.ts` | 17/17 unit checks |
+| Payment recording, partial payments, mixed methods | `/dashboard/finance` + `src/actions/finance.ts` | 31/31 runtime HTTP checks |
+| Discounts and additional charges | same, manager only | runtime checks |
+| Full and partial refunds | same, manager only | runtime checks |
+| Corrections with an audit trail (void, never edit) | `voidEntry` + `audit_logs` | void kept the row, removed it from totals, audit row written |
+| Outstanding balances per bill | `summariseBills`, bill list | runtime check: 150 bill, 100 paid → "still owed 50" |
+| Daily drawer reconciliation | `cash_reconciliations` + drawer panel | two closes of the same day kept separately (0 and −10) |
+| Branch and employee reports | finance page tables | rendered from the same loader as the CSV |
+| CSV export (ledger + bills with a TOTAL row) | `/api/export/finance` | CSV totals equal the screen to the piastre |
+| Revenue KPI reads the ledger | `src/lib/metrics.ts` | falls back to legacy prices only when a month has no ledger rows |
+
+**Bugs found and fixed while building this (both were real):**
+
+1. A discount recorded *before* the payment made the whole bill disappear from the
+   outstanding list, because any ledger row was treated as "already quoted". Now a bill is
+   quoted only when a live `charge` exists; quotes come from the visit snapshot otherwise.
+2. `logAudit` used the global connection even when called inside a transaction. With a
+   single-connection pool the audit row silently failed (4 audit rows for 7 payments). It
+   now accepts the transaction, and the trail is complete (12 rows for the same flow).
+
+## What is still missing
 
 | Gap | Impact | Next step |
 |---|---|---|
-| Dashboard/report KPIs still read `appointments.price` + `queue_entries.price` | Two sources of truth while both exist | Read the ledger, keep legacy rows as a fallback (`count = 0` → legacy) |
-| No payment capture UI (method, partial, split, refund) | `method` is always `cash` today | A "record payment" panel on the ticket and appointment screens |
-| No end-of-day drawer screen | `reconcileDrawer` is tested but unreachable from the product | A daily close page per branch |
-| No invoice/receipt document | Customers get no receipt | PDF/email receipt from the ledger |
+| No printed/emailed receipt | A customer walks out with nothing | Render from the ledger rows of one bill, send through the notification queue |
+| No gateway (card/InstaPay capture) | Every electronic payment is recorded by hand | Provider decision + webhook; the ledger already models the result |
+| No shifts (cashier A vs cashier B) | A drawer is per branch-day, not per person | Add `shift` to `cash_reconciliations` |
+| Tips and service charge | Not modelled separately | A distinct `kind` with its own report line |
+| Multi-currency | One currency per business | Deliberately out of scope until a customer needs it |
+| Refund of a subscription payment | Platform billing, not business money | Priority 2 |
+| Voided rows are never hard-deleted | Correct for audit, needs a retention policy | Decide retention (e.g. 7 years) in the launch checklist |
 
-**Honest status:** the *engine* for accurate money exists and is tested; the *product
-surface* is not finished. Until P1-3 is done, reports can disagree with the ledger.
+**Honest status:** the finance surface is now real — a manager can record a partial
+payment, split it, discount it, refund it, void a mistake, close the drawer and export the
+file, and every number comes from one ledger. It is not a payment processor: money still
+moves outside the platform and is recorded here.
+
+## Refund versus discount (the rule that trips people up)
+
+- A **refund** returns money. It lowers `collected` and does **not** change `expected`, so
+  the bill shows the fee as still owed. That is deliberate: money going back is not the same
+  decision as waiving the fee.
+- A **discount** (`adjustment`) waives revenue. It lowers `expected`.
+- A goodwill refund that also waives the fee is therefore **two rows**: a refund and a
+  discount. The UI offers both on the same bill, and both need a reason.
+
+This keeps "how much did we refund?" and "how much did we give away?" as separate,
+answerable questions — which is exactly what a monthly review needs.
 
 ## Rules the business can rely on
 
@@ -54,12 +89,15 @@ surface* is not finished. Until P1-3 is done, reports can disagree with the ledg
 5. A voided row stops counting but stays visible.
 6. Historical prices are preserved on the row and on the appointment/ticket snapshot.
 
-## Day-end procedure (manual, until a screen exists)
+## Day-end procedure
 
-1. Open the database reports (admin) and take `summarise()` for the branch and day.
-2. Count the drawer, compare with `byMethod.cash` — the difference is the number a
-   manager must be able to explain.
-3. Any correction is a new `adjustment`/`refund` row with a note; never an edit.
+1. Open **Money** for the branch, period *Today*.
+2. Count the cash. The drawer panel shows what the ledger says; enter the counted amount.
+3. A non-zero difference is recorded with a note and is visible in the drawer history —
+   that is the number a manager has to explain the next morning.
+4. Close any bill that still shows money owed: record the payment, a discount, or leave it
+   open on purpose (a customer paying next visit) — the debt stays on the list either way.
+5. Export the ledger CSV if the accountant wants it; it carries a TOTAL row for checking.
 
 ## Time zones and periods
 

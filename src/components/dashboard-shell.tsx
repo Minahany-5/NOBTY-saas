@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  Wallet,
   BarChart3,
   Bell,
   CalendarDays,
@@ -34,6 +35,7 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   branches: Store,
   analytics: BarChart3,
   billing: CreditCard,
+  wallet: Wallet,
   bell: Bell,
   settings: Settings,
   shield: Shield,

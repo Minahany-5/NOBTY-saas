@@ -2,16 +2,27 @@ import "server-only";
 import { db } from "@/db";
 import { analyticsEvents, auditLogs } from "@/db/schema";
 
-export async function logAudit(input: {
-  businessId?: string | null;
-  actorUserId?: string | null;
-  action: string;
-  entity?: string;
-  entityId?: string;
-  meta?: Record<string, unknown>;
-}): Promise<void> {
+type AuditClient = Pick<typeof db, "insert">;
+
+export async function logAudit(
+  input: {
+    businessId?: string | null;
+    actorUserId?: string | null;
+    action: string;
+    entity?: string;
+    entityId?: string;
+    meta?: Record<string, unknown>;
+  },
+  /**
+   * Pass the surrounding transaction when the audit row must land with the change
+   * it describes. Using the global client inside a transaction opens a second
+   * connection, which can silently fail on a single-connection pool — and an audit
+   * row that disappears is worse than none, because it looks like nothing happened.
+   */
+  client: AuditClient = db,
+): Promise<void> {
   try {
-    await db.insert(auditLogs).values({
+    await client.insert(auditLogs).values({
       businessId: input.businessId ?? null,
       actorUserId: input.actorUserId ?? null,
       action: input.action,

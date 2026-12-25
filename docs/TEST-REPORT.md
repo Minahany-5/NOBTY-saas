@@ -20,8 +20,10 @@ run, and every gap is listed at the end.
 | 8 | Queue lifecycle rules | `npm run test:lifecycle` | 22 | pass |
 | 9 | Branch hours | `npm run test:branch` | 14 | pass |
 | 10 | Subscription lifecycle | `npm run test:subscription` | 13 | pass |
-| 11 | Payment arithmetic | `npm run test:payments` | 18 | pass |
+| 11 | Payment arithmetic | `npm run test:payments` | 23 | pass |
+| 11b | Finance input rules | `npm run test:finance-core` | 17 | pass |
 | 12 | Queue integration (SQL) | `npm run test:queue-integration` | 6 + 1 skip | pass, 1 skip |
+| 13 | Finance ledger (SQL) | `npm run test:finance-integration` | 20 | pass |
 
 `npm run verify` runs 1–11 in order; it finished green on this branch.
 
@@ -105,6 +107,63 @@ Undo (reopen with reason `mistake`) on the closed ticket:
 
 Not exercised at runtime: two devices completing the same ticket (needs two connections),
 notification delivery, and the dashboard revenue KPI text assertion.
+
+## 3c. Priority 1 (financial management) — 25 December 2026
+
+Everything below was executed against a production build (`next build` + `next start`)
+backed by a real PostgreSQL 17 (PGlite) with all seven migrations applied, driven through
+the real forms — no mocks, no stubbed actions.
+
+**Unit — money arithmetic (`test:payments`, 23/23).** Partial payments, split payments that
+count the quote once, discounts that lower what is owed, a discount recorded before the
+payment, surcharges, refunds (full and partial), voided rows, per-method totals that ignore
+discounts, served visits with no ledger row, legacy rows without a quote, bill ordering,
+per-bill totals, split validation, drawer reconciliation and the collection rate.
+
+**Unit — input rules (`test:finance-core`, 17/17).** Amount parsing (`150`, `150,50`,
+`1 200`) and refusals (`0`, `-5`, `1.234`, `1e5`), over-payment, payment on a settled bill,
+over-refund, discount larger than the bill, missing reasons, unknown method/kind, period key
+resolution (including a week crossing a month boundary) and equality of the accepted
+kind/method lists with the ledger's own.
+
+**Integration — SQL (`test:finance-integration`, 20/20).** Migration 0006 applied; zero,
+negative, unknown-kind and unknown-method rows refused by the constraints; a real split
+(100 cash + 50 card + 30 cash against a 150 quote plus a 30 surcharge) settling to zero;
+the engine's collected total equal to the SQL aggregate; a refund reducing collected while
+staying reported; a void keeping the row, removing it from totals and reopening the balance;
+two closes of the same drawer day kept as two statements; a close for an unknown business
+refused; another tenant seeing none of these rows.
+
+**Runtime — the screen (`/dashboard/finance`, 31/31).** Recorded 100 of 150 (KPI 100,
+outstanding 350, "still owed 50"), split the rest 20 cash + 30 card (settled, 300 left),
+discounted a second bill by 30 (expected 450 → 420) and paid 120 by InstaPay (settled),
+refunded 50 (collected 220), waived 50 (expected 370), voided the refund (row still shown as
+voided, collected back to 270, bill flagged as overpaid), closed the drawer balanced and then
+10 short (both closes in the history, difference −10), exported both CSVs and checked the
+TOTAL row equals the screen for expected, collected and outstanding, then verified that a
+staff member sees no void action, no drawer form and no bill from another branch.
+
+**Audit trail.** After the fix described below: 12 `finance.*` audit rows for that flow
+(4 charges, 2 discounts, 1 refund, 1 void, 2 drawer closes), and the voided row kept its
+reason in the note.
+
+### Two defects found by these tests, both fixed
+
+1. **A bill vanished when it was discounted before payment.** Any ledger row marked the bill
+   as "already quoted", so a discount alone removed the debt from the list (expected total
+   dropped by the bill). Fixed: a bill is quoted only when a live `charge` exists.
+2. **Audit rows were silently lost inside transactions.** `logAudit` used the global client
+   even inside a transaction; on a single-connection pool the write failed and was swallowed
+   (4 rows for 7 payments). Fixed: `logAudit` accepts the transaction, and the trail is
+   complete.
+
+### Not covered in Priority 1
+
+- No browser automation (Playwright); the flows were driven over HTTP with the real form
+  payloads. Priority 3 is where browser tests belong.
+- No receipt/invoice document and no payment gateway (money still moves outside the system).
+- Shift-level drawers, tips and multi-currency are not modelled (documented in
+  `FINANCIAL-RECONCILIATION.md`).
 
 ## 4. Not covered (honest list)
 

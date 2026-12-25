@@ -1,12 +1,20 @@
 import "server-only";
 import { and, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { appointments, customers, queueEntries, services, staff } from "@/db/schema";
+import { appointments, customers, queueEntries, servicePayments, services, staff } from "@/db/schema";
 import type { Business } from "@/db/schema";
 import { endOfDayUtc, monthRange, startOfDayUtc } from "./time";
+import { summarise } from "./payments-core";
 
 export type MonthStats = {
+  /** Money actually collected this month, from the ledger when it has rows. */
   revenueMonth: number;
+  /** What the customers should have paid (quotes after discounts and surcharges). */
+  expectedMonth: number;
+  /** Still owed on this month's bills. */
+  outstandingMonth: number;
+  /** True when revenueMonth came from the ledger rather than legacy price columns. */
+  revenueFromLedger: boolean;
   /** Part of revenueMonth that came from served walk-ins (QR queue), not bookings. */
   walkInRevenue: number;
   walkIns: number;
@@ -188,8 +196,40 @@ export async function monthStats(business: Business, now = new Date()): Promise<
 
   void first;
   const walkInRevenue = Number(walkInRow?.total ?? 0);
+
+  // The ledger is the source of truth for money. It only falls back to the price
+  // columns for months that predate it (or a business that never recorded a row),
+  // so historical reports do not suddenly read zero.
+  const ledgerRows = await db
+    .select({
+      kind: servicePayments.kind,
+      method: servicePayments.method,
+      amount: servicePayments.amount,
+      expectedAmount: servicePayments.expectedAmount,
+      status: servicePayments.status,
+      queueEntryId: servicePayments.queueEntryId,
+      appointmentId: servicePayments.appointmentId,
+    })
+    .from(servicePayments)
+    .where(and(eq(servicePayments.businessId, business.id), gte(servicePayments.recordedAt, monthStart)));
+
+  const ledger = summarise(
+    ledgerRows.map((row) => ({
+      kind: row.kind as "charge" | "refund" | "adjustment" | "surcharge",
+      method: row.method as "cash" | "card" | "instapay" | "wallet" | "other",
+      amount: row.amount,
+      expectedAmount: row.expectedAmount,
+      status: row.status === "voided" ? ("voided" as const) : ("recorded" as const),
+      billId: row.queueEntryId ?? row.appointmentId ?? null,
+    })),
+  );
+  const legacyRevenue = Number(revenueRow?.total ?? 0) + walkInRevenue;
+  const revenueFromLedger = ledger.rows > 0;
   return {
-    revenueMonth: Number(revenueRow?.total ?? 0) + walkInRevenue,
+    revenueMonth: revenueFromLedger ? ledger.collected : legacyRevenue,
+    expectedMonth: revenueFromLedger ? ledger.expected : legacyRevenue,
+    outstandingMonth: ledger.outstanding,
+    revenueFromLedger,
     walkInRevenue,
     walkIns: Number(walkInRow?.count ?? 0),
     bookingsMonth: statusRows.reduce((sum, row) => sum + Number(row.count), 0),

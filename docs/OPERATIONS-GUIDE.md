@@ -27,7 +27,7 @@ Roles: **business owner** (billing, branches, staff), **manager** (branch operat
 | During the day | "Call next" per counter; "Recall" if the customer did not hear; "Requeue" a late customer |
 | Trouble | Transfer a ticket to another employee; change a ticket's service; correct an amount before closing |
 | Closing | "Clear the waiting list" only after every customer has been served or marked |
-| End of day | Count the drawer, compare with the day's cash total, record any difference |
+| End of day | **Money → Today**, count the drawer, enter the counted cash, note any difference |
 
 ## 3. Daily routine — staff (training summary)
 
@@ -37,7 +37,10 @@ Roles: **business owner** (billing, branches, staff), **manager** (branch operat
 3. **Start** when they sit; **Complete** when they are done. Completing closes the money for
    that visit.
 4. Pressed Complete by mistake? **Undo** on the same screen within 20 minutes. Afterwards the
-   correction has to be a refund/adjustment — ask the manager.
+   correction has to be a refund or a discount on **Money** — ask the manager.
+5. Money: open **Money**, find the customer's bill, enter what they paid (cash, card,
+   InstaPay, wallet or split across two). The rest stays owed on the bill. Discounts,
+   charges, refunds and voids are manager-only.
 5. Do not use two devices to complete the same ticket: the second one is refused on purpose.
 
 ## 4. Manual branch operation during an outage

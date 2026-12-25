@@ -75,3 +75,24 @@ tenant isolation) and are deliberately not exposed.
 2. Refund policy: who can refund, and whether refunds need the owner.
 3. Whether a no-show can be requeued by any employee or only a manager.
 4. Whether the queue accepts walk-ins in the last 30 minutes of the day.
+
+## Money (Priority 1)
+
+1. **Nothing is edited.** A mistake is *voided* (the row stays, struck through, with a
+   reason) and the correct entry is appended. A void does not delete the visit.
+2. **Expected and collected are different questions.** `expected` = quote + extra charges −
+   discounts; `collected` = payments − refunds; the difference per bill is what the customer
+   still owes (or has overpaid).
+3. **A payment can never exceed what is owed on that bill**, so a double tap on a phone
+   cannot charge twice. A partial payment is normal and leaves the rest owed.
+4. **A split payment is two rows** (cash + card) and must add up exactly to what was owed.
+5. **A discount lowers what is owed; a refund returns money.** A goodwill refund that also
+   waives the fee is two rows, and both need a reason.
+6. **Refunds, discounts, extra charges, voids and drawer closes are manager actions.**
+   Staff may record money they took.
+7. **A drawer close is a statement, not a setting**: closing the same day twice keeps both
+   closes, so a late payment is explained instead of hidden.
+8. **Money reports are per bill and per period, and the CSV uses the same loader as the
+   screen** — a downloaded file cannot disagree with the screen it came from.
+9. **Historical prices are never rewritten**: the quote travels with the charge row, so an
+   old bill can be reconstructed even after the service price changes.
