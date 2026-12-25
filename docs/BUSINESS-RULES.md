@@ -1,0 +1,77 @@
+# Business rules
+
+Every rule below is either configurable by the business or fixed in code; the table says
+which, and where. "Fixed" rules are the ones that protect correctness (money, ordering,
+tenant isolation) and are deliberately not exposed.
+
+## Appointments
+
+| Rule | Value | Where | Configurable |
+|---|---|---|---|
+| Working hours per branch | `open_time`, `close_time` | `branches` | yes |
+| Weekly closed days | `working_days` (ISO 1–7) | `branches` | yes |
+| Slot granularity | `slot_interval_minutes` (default 15, min 5) | `businesses` | yes |
+| Service duration and buffer | `duration_minutes`, `buffer_minutes` | `services` | yes |
+| Earliest bookable slot | now + 15 minutes | `lib/booking.ts` | fixed |
+| Cancellation window | `cancellation_window_minutes` (default 120) | `businesses` | yes |
+| Double booking of one employee | refused by overlap check | `lib/booking.ts` | fixed |
+| Two customers, one slot, two employees | allowed | `lib/booking.ts` | fixed |
+| Booking outside opening hours | refused (slot not offered) | `lib/booking.ts` | fixed |
+| Overnight shift (close < open) | **not supported by slot generation yet** (P1-2); walk-in guard does support it | `lib/booking.ts` / `branch-hours-core.ts` | — |
+| Public holidays / exceptional days | **not modelled yet** (P1-1) | — | — |
+| Price at booking time | snapshot on the appointment; later price changes never rewrite it | `appointments.price` | fixed |
+| Service discontinued after booking | appointment keeps its snapshot; the service disappears from the join/book form | `services.is_active` | yes |
+| Duplicate appointment | no uniqueness rule; the same customer may hold several appointments (intentional) | — | fixed |
+| No-show policy | staff decision; no automatic window yet (P1-5) | — | — |
+
+## Queue
+
+| Rule | Value | Where | Configurable |
+|---|---|---|---|
+| Ticket numbering | per business, monotonic, reset never | `queue_entries.ticket_number` + advisory lock | fixed |
+| Ticket per customer | exactly one open ticket per customer per business | partial unique index | fixed |
+| Wait estimate | simulated over active staff and pending bookings | `lib/queue-estimate-core.ts` | fixed |
+| Shown as a range | when uncertain or ≥4 waiting | `presentWait()` | fixed |
+| Ticket handed out while closed | refused (`booking.error.closed`) | `canTakeTicket()` | fixed |
+| Ticket too close to closing | refused when closing sooner than the service lasts | `canTakeTicket()` | fixed |
+| Correction window | 20 minutes after closing | `CORRECTION_WINDOW_MINUTES` | fixed |
+| Calls before "missed" | 3 | `MAX_CALLS_BEFORE_MISSED` | fixed |
+
+## Money
+
+| Rule | Value | Where | Configurable |
+|---|---|---|---|
+| Currency | one per business (`EGP` default) | `businesses.currency` | yes |
+| Rounding | minor units, rounded once | `lib/payments-core.ts` | fixed |
+| Editing a quoted amount | allowed while the ticket is open | `setTicketPriceAction` | fixed |
+| Editing after closing | refused; use an adjustment or refund row | `service_payments` | fixed |
+| Ledger rows | appended, never updated; mistakes are voided | `service_payments` | fixed |
+| Expected vs collected | separate figures from the same rows | `summarise()` | fixed |
+
+## Subscription and limits
+
+| Rule | Value | Where | Configurable |
+|---|---|---|---|
+| Trial length | 30 days from signup | `lib/boot.ts` | fixed |
+| Grace after period end | 7 days | `GRACE_DAYS` | fixed |
+| Expiry effect | refuses new bookings and new walk-in tickets; **never deletes or hides data** | `subscription-core.ts` | via `SUBSCRIPTION_ENFORCEMENT` |
+| Branch limit | `subscription_plans.max_branches` (default 1) | plan | yes (admin) |
+| Staff limit | `subscription_plans.max_staff` (default 3) | plan | yes (admin) |
+| Downgrade behaviour | existing branches/staff are kept; adding more is refused | `checkLimit()` | fixed |
+
+## Multi-tenant and branches
+
+| Rule | Value |
+|---|---|
+| Tenant scope | every query filters by `business_id` from the session, never from the request |
+| Branch scope | a member with `branch_id` only sees and acts on that branch |
+| Walk-in routing | chosen branch → staff's branch → the only branch; otherwise the join form asks |
+| Employee in several branches | modelled as staff rows with `branch_id`; a staff member cannot work two branches at once |
+| Business suspension | `businesses.is_active = false` hides public pages and blocks new bookings |
+
+## What the business must decide (not code)
+
+1. Whether expiry should block new bookings (`SUBSCRIPTION_ENFORCEMENT`).
+2. Refund policy: who can refund, and whether refunds need the owner.
+3. Whether a no-show can be requeued by any employee or only a manager.
+4. Whether the queue accepts walk-ins in the last 30 minutes of the day.
