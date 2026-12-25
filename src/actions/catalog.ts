@@ -5,51 +5,63 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { branches, services, staff, staffServices, businessMembers } from "@/db/schema";
-import { requireManager } from "@/lib/tenant";
+import { requireAuthContext } from "@/lib/tenant";
+import { parseMoney, parseWholeNumber } from "@/lib/number-input";
 import { logAudit } from "@/lib/audit";
 
 export type ActionResult = { ok?: boolean; error?: string; message?: string };
 
-const serviceSchema = z.object({
-  id: z.string().uuid().optional().or(z.literal("")),
-  name: z.string().trim().min(2).max(120),
-  nameAr: z.string().trim().max(120).optional().or(z.literal("")),
-  durationMinutes: z.coerce.number().int().min(5).max(480),
-  bufferMinutes: z.coerce.number().int().min(0).max(120),
-  price: z.coerce.number().min(0).max(1_000_000),
-  category: z.string().trim().max(60).optional().or(z.literal("")),
-  description: z.string().trim().max(500).optional().or(z.literal("")),
-});
-
+/**
+ * Services are created by non-technical owners on a phone, often in Arabic. The
+ * validation below therefore (a) accepts digits the way they are typed — `١٥٠`,
+ * `150,50`, `30` — and (b) says *which* field is wrong instead of a generic
+ * "check the values", which used to be indistinguishable from "nothing happened".
+ */
 export async function saveServiceAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  const ctx = await requireManager("/dashboard/catalog");
-  const parsed = serviceSchema.safeParse({
-    id: formData.get("id") ?? "",
-    name: formData.get("name"),
-    nameAr: formData.get("nameAr") ?? "",
-    durationMinutes: formData.get("durationMinutes"),
-    bufferMinutes: formData.get("bufferMinutes") ?? 0,
-    price: formData.get("price"),
-    category: formData.get("category") ?? "",
-    description: formData.get("description") ?? "",
-  });
-  if (!parsed.success) return { error: "invalid" };
+  const ctx = await requireAuthContext("/dashboard/catalog");
+  // Staff can read the catalogue but not change it: say so instead of redirecting
+  // mid-dialog, which looked like the save button was broken.
+  if (ctx.membership.role === "staff") return { error: "forbidden" };
+
+  const idRaw = String(formData.get("id") ?? "").trim();
+  const id = idRaw && z.string().uuid().safeParse(idRaw).success ? idRaw : "";
+  if (idRaw && !id) return { error: "invalid" };
+
+  const name = String(formData.get("name") ?? "").trim();
+  const nameAr = String(formData.get("nameAr") ?? "").trim();
+  if (name.length < 2) return { error: "name" };
+  if (name.length > 120 || nameAr.length > 120) return { error: "length" };
+
+  const durationMinutes = parseWholeNumber(formData.get("durationMinutes"), 5, 480);
+  if (durationMinutes === null) return { error: "duration" };
+
+  const bufferRaw = String(formData.get("bufferMinutes") ?? "0").trim();
+  const bufferMinutes = bufferRaw === "" ? 0 : parseWholeNumber(bufferRaw, 0, 120);
+  if (bufferMinutes === null) return { error: "buffer" };
+
+  const price = parseMoney(formData.get("price"), 1_000_000);
+  if (price === null) return { error: "price" };
+
+  const category = String(formData.get("category") ?? "").trim();
+  const description = String(formData.get("description") ?? "").trim();
+  if (category.length > 60) return { error: "category" };
+  if (description.length > 500) return { error: "description" };
 
   const values = {
-    name: parsed.data.name,
-    nameAr: parsed.data.nameAr || null,
-    durationMinutes: parsed.data.durationMinutes,
-    bufferMinutes: parsed.data.bufferMinutes,
-    price: parsed.data.price.toFixed(2),
-    category: parsed.data.category || null,
-    description: parsed.data.description || null,
+    name,
+    nameAr: nameAr || null,
+    durationMinutes,
+    bufferMinutes,
+    price: price.toFixed(2),
+    category: category || null,
+    description: description || null,
   };
 
-  if (parsed.data.id) {
+  if (id) {
     await db
       .update(services)
       .set(values)
-      .where(and(eq(services.id, parsed.data.id), eq(services.businessId, ctx.business.id)));
+      .where(and(eq(services.id, id), eq(services.businessId, ctx.business.id)));
   } else {
     await db.insert(services).values({ businessId: ctx.business.id, ...values });
   }
@@ -57,16 +69,20 @@ export async function saveServiceAction(_prev: ActionResult, formData: FormData)
   await logAudit({
     businessId: ctx.business.id,
     actorUserId: ctx.user.id,
-    action: parsed.data.id ? "service.updated" : "service.created",
+    action: id ? "service.updated" : "service.created",
     entity: "service",
-    entityId: parsed.data.id || undefined,
+    entityId: id || undefined,
+    meta: { name, price: values.price, durationMinutes },
   });
   revalidatePath("/dashboard/catalog");
+  revalidatePath("/dashboard");
+  revalidatePath(`/b/${ctx.business.slug}`);
   return { ok: true, message: "saved" };
 }
 
 export async function deleteServiceAction(formData: FormData): Promise<void> {
-  const ctx = await requireManager("/dashboard/catalog");
+  const ctx = await requireAuthContext("/dashboard/catalog");
+  if (ctx.membership.role === "staff") return;
   const id = String(formData.get("id") ?? "");
   if (!z.string().uuid().safeParse(id).success) return;
   // Soft delete: appointments keep pointing at the service row.
@@ -90,7 +106,8 @@ const staffSchema = z.object({
 });
 
 export async function saveStaffAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  const ctx = await requireManager("/dashboard/catalog");
+  const ctx = await requireAuthContext("/dashboard/catalog");
+  if (ctx.membership.role === "staff") return { error: "forbidden" };
   const parsed = staffSchema.safeParse({
     id: formData.get("id") ?? "",
     name: formData.get("name"),
@@ -99,7 +116,10 @@ export async function saveStaffAction(_prev: ActionResult, formData: FormData): 
     email: formData.get("email") ?? "",
     branchId: formData.get("branchId") ?? "",
     color: formData.get("color") ?? "",
-    commissionPercent: formData.get("commissionPercent") ?? 0,
+    commissionPercent: (() => {
+      const raw = String(formData.get("commissionPercent") ?? "").trim();
+      return raw === "" ? 0 : parseMoney(raw, 100) ?? Number.NaN;
+    })(),
     serviceIds: formData.getAll("serviceIds").filter((value): value is string => typeof value === "string"),
   });
   if (!parsed.success) return { error: "invalid" };
@@ -162,7 +182,8 @@ export async function saveStaffAction(_prev: ActionResult, formData: FormData): 
 }
 
 export async function deleteStaffAction(formData: FormData): Promise<void> {
-  const ctx = await requireManager("/dashboard/catalog");
+  const ctx = await requireAuthContext("/dashboard/catalog");
+  if (ctx.membership.role === "staff") return;
   const id = String(formData.get("id") ?? "");
   if (!z.string().uuid().safeParse(id).success) return;
   await db
@@ -186,7 +207,8 @@ const branchSchema = z.object({
 });
 
 export async function saveBranchAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  const ctx = await requireManager("/dashboard/branches");
+  const ctx = await requireAuthContext("/dashboard/branches");
+  if (ctx.membership.role === "staff") return { error: "forbidden" };
   const parsed = branchSchema.safeParse({
     id: formData.get("id") ?? "",
     name: formData.get("name"),
@@ -237,7 +259,8 @@ export async function saveBranchAction(_prev: ActionResult, formData: FormData):
 }
 
 export async function deleteBranchAction(formData: FormData): Promise<void> {
-  const ctx = await requireManager("/dashboard/branches");
+  const ctx = await requireAuthContext("/dashboard/branches");
+  if (ctx.membership.role === "staff") return;
   const id = String(formData.get("id") ?? "");
   if (!z.string().uuid().safeParse(id).success) return;
   const [countRow] = await db

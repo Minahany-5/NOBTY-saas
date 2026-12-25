@@ -17,8 +17,16 @@ import {
 
 export const metadata = { title: "Services & staff" };
 
-export default async function CatalogPage() {
+export default async function CatalogPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const ctx = await requireAuthContext("/dashboard/catalog");
+  const params = await searchParams;
+  // `?new=service` opens the create dialog on load: a link an onboarding email or a
+  // test can use, instead of "scroll up and press the button".
+  const openService = (Array.isArray(params.new) ? params.new[0] : params.new) === "service";
   const locale = await resolveLocale(ctx.business.locale === "ar" ? "ar" : "en");
   const t = translator(locale);
 
@@ -54,7 +62,7 @@ export default async function CatalogPage() {
         <section>
           <SectionHeader
             title={t("catalog.services")}
-            action={readOnly ? undefined : <ServiceDialog locale={locale} />}
+            action={readOnly ? undefined : <ServiceDialog locale={locale} defaultOpen={openService} />}
           />
           {serviceRows.length === 0 ? (
             <Card>

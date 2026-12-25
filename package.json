@@ -14,7 +14,7 @@
     "preflight": "node scripts/preflight.mjs",
     "check-secrets": "node scripts/check-secrets.mjs",
     "e2e": "node scripts/e2e-crud.mjs",
-    "verify": "npm run typecheck && npm run lint && npm run build && npm run check-secrets && npm run test:redirects && npm run test:sql && npm run test:queue && npm run test:lifecycle && npm run test:branch && npm run test:subscription && npm run test:payments && npm run test:finance-core",
+    "verify": "npm run typecheck && npm run lint && npm run build && npm run check-secrets && npm run test:redirects && npm run test:sql && npm run test:queue && npm run test:lifecycle && npm run test:branch && npm run test:subscription && npm run test:payments && npm run test:finance-core && npm run test:number-input",
     "test:redirects": "node scripts/test-redirects.mjs",
     "test:sql": "node scripts/test-sql-guards.mjs",
     "test:queue": "node scripts/test-queue-estimate.mjs",
@@ -24,7 +24,8 @@
     "test:payments": "node scripts/test-payments.mjs",
     "test:queue-integration": "node scripts/test-queue-integration.mjs",
     "test:finance-core": "node scripts/test-finance-core.mjs",
-    "test:finance-integration": "node scripts/test-finance-integration.mjs"
+    "test:finance-integration": "node scripts/test-finance-integration.mjs",
+    "test:number-input": "node scripts/test-number-input.mjs"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

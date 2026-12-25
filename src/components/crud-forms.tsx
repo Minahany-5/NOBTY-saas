@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import {
   deleteBranchAction,
@@ -38,6 +38,26 @@ function Feedback({ state, locale }: { state: { ok?: boolean; error?: string } |
       ar: "لديك دفعة قيد المراجعة بالفعل.",
     },
     free: { en: "The free plan needs no payment.", ar: "الباقة المجانية لا تحتاج دفعًا." },
+    forbidden: {
+      en: "Your account is a staff member: only the owner or a manager can change services, staff and branches.",
+      ar: "حسابك موظف: تعديل الخدمات والموظفين والفروع متاح للمالك أو المدير فقط.",
+    },
+    name: { en: "Write the service name (at least 2 letters).", ar: "اكتب اسم الخدمة (حرفان على الأقل)." },
+    length: { en: "That name is too long (120 letters maximum).", ar: "الاسم طويل جدًا (١٢٠ حرفًا كحد أقصى)." },
+    duration: {
+      en: "Duration must be a whole number of minutes between 5 and 480.",
+      ar: "المدة لازم تكون عدد دقائق صحيح بين ٥ و٤٨٠.",
+    },
+    buffer: {
+      en: "The buffer must be whole minutes between 0 and 120.",
+      ar: "الفاصل لازم يكون دقائق صحيحة بين ٠ و١٢٠.",
+    },
+    price: {
+      en: "Write the price as a number, for example 150 or 150.50 (Arabic digits are fine).",
+      ar: "اكتب السعر كرقم، مثال: ١٥٠ أو 150.50 (الأرقام العربية مقبولة).",
+    },
+    category: { en: "That category name is too long.", ar: "اسم الفئة طويل جدًا." },
+    description: { en: "The description is too long (500 letters maximum).", ar: "الوصف طويل جدًا (٥٠٠ حرف كحد أقصى)." },
   };
   const message = messages[state.error]?.[locale] ?? state.error;
   return <div className="alert alert-error mb-3">{message}</div>;
@@ -83,9 +103,25 @@ type ServiceRow = {
   description: string | null;
 };
 
-export function ServiceDialog({ locale, service }: { locale: Locale; service?: ServiceRow }) {
-  const [open, setOpen] = useState(false);
+export function ServiceDialog({
+  locale,
+  service,
+  defaultOpen = false,
+}: {
+  locale: Locale;
+  service?: ServiceRow;
+  /** `?new=service` opens the dialog on load, so the form can be linked to and tested. */
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
   const [state, action] = useActionState<ActionResult, FormData>(saveServiceAction, {});
+
+  // Saving closes the dialog: the refreshed list behind it is the confirmation.
+  // This is a deliberate reaction to the server's answer, not derived state.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (state.ok) setOpen(false);
+  }, [state]);
   return (
     <>
       <button
@@ -116,39 +152,50 @@ export function ServiceDialog({ locale, service }: { locale: Locale; service?: S
               <label className="label">{t(locale, "common.duration")}</label>
               <input
                 name="durationMinutes"
-                type="number"
-                min={5}
-                max={480}
-                step={5}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9٠-٩۰-۹]{1,3}"
+                maxLength={4}
                 required
                 defaultValue={service?.durationMinutes ?? 30}
                 className="input"
               />
+              <span className="hint">{locale === "ar" ? "دقائق" : "minutes"}</span>
             </div>
             <div className="field">
               <label className="label">{locale === "ar" ? "فاصل" : "Buffer"}</label>
               <input
                 name="bufferMinutes"
-                type="number"
-                min={0}
-                max={120}
-                step={5}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9٠-٩۰-۹]{0,3}"
+                maxLength={4}
                 defaultValue={service?.bufferMinutes ?? 0}
                 className="input"
               />
+              <span className="hint">{locale === "ar" ? "دقائق" : "minutes"}</span>
             </div>
             <div className="field">
               <label className="label">{t(locale, "common.price")}</label>
-              <input name="price" type="number" min={0} step="0.01" required defaultValue={service?.price ?? "0"} className="input" />
+              <input
+                name="price"
+                type="text"
+                inputMode="decimal"
+                maxLength={12}
+                required
+                defaultValue={service?.price ?? "0"}
+                className="input"
+              />
+              <span className="hint">{locale === "ar" ? "مثال: ١٥٠" : "e.g. 150"}</span>
             </div>
           </div>
           <div className="field">
             <label className="label">{locale === "ar" ? "الفئة" : "Category"}</label>
-            <input name="category" defaultValue={service?.category ?? ""} className="input" />
+            <input name="category" defaultValue={service?.category ?? ""} maxLength={60} className="input" />
           </div>
           <div className="field">
             <label className="label">{t(locale, "common.notes")}</label>
-            <textarea name="description" defaultValue={service?.description ?? ""} rows={2} className="textarea" />
+            <textarea name="description" defaultValue={service?.description ?? ""} rows={2} maxLength={500} className="textarea" />
           </div>
           <SubmitButton>{t(locale, "common.save")}</SubmitButton>
         </form>

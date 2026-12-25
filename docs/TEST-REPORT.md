@@ -22,6 +22,7 @@ run, and every gap is listed at the end.
 | 10 | Subscription lifecycle | `npm run test:subscription` | 13 | pass |
 | 11 | Payment arithmetic | `npm run test:payments` | 23 | pass |
 | 11b | Finance input rules | `npm run test:finance-core` | 17 | pass |
+| 11c | Number input (Arabic digits, comma decimals) | `npm run test:number-input` | 6 | pass |
 | 12 | Queue integration (SQL) | `npm run test:queue-integration` | 6 + 1 skip | pass, 1 skip |
 | 13 | Finance ledger (SQL) | `npm run test:finance-integration` | 20 | pass |
 
@@ -164,6 +165,40 @@ reason in the note.
 - No receipt/invoice document and no payment gateway (money still moves outside the system).
 - Shift-level drawers, tips and multi-currency are not modelled (documented in
   `FINANCIAL-RECONCILIATION.md`).
+
+## 3d. Defect report — "adding a service does nothing" (25 December 2026)
+
+**Report:** an owner repeatedly tried to add a service and it was never created.
+
+**What was reproduced (production build, real form payloads, PostgreSQL):**
+
+| Input | Before | After |
+|---|---|---|
+| Price `١٥٠` (Arabic-Indic digits), duration `٣٠` | rejected with the generic "check the values" | created, stored as `150.00`, 30 min |
+| Price `150,50` | rejected, same generic message | created, stored as `150.50` |
+| Price left as the browser's empty value (what a `type=number` field submits when it refuses the typed text) | **silently created with price 0.00** | refused with "Write the price as a number" |
+| Duration blank / 0 | generic "check the values" | "Duration must be a whole number of minutes between 5 and 480" |
+| Buffer left blank | generic error | accepted as 0 |
+| Long description (>500) | generic error | "The description is too long (500 letters maximum)" |
+| Any save by a **staff** account | silent redirect to `/dashboard`, nothing saved, no message | "Your account is a staff member…" and nothing written |
+
+**Root cause:** the dialog used `<input type="number">`, which refuses Arabic-Indic digits and
+comma decimals — the field then submits an empty string, the server coerced it to `0` or
+failed a range check, and the only feedback was one generic sentence that also covered a
+long description. Separately, `requireManager()` redirected staff mid-dialog, which looks
+exactly like a broken save button.
+
+**Fix:** `src/lib/number-input.ts` normalises the digits and separators people actually type
+and validates range server-side; the three numeric fields are text inputs with
+`inputMode` and a pattern; the action returns a specific error code per field, translated in
+both languages; the dialog closes on success so the refreshed list is the confirmation; and
+catalogue writes now answer "forbidden" instead of redirecting. `?new=service` opens the
+dialog on load, which also made the form testable over HTTP.
+
+**Evidence:** 10/10 runtime checks (create with Arabic digits, create with a comma decimal,
+blank buffer, refusal of duration 0 and of a non-numeric price, staff refusal, list contents,
+dialog closed by default) and 6/6 unit checks; the stored rows were read back from the
+database to confirm the exact amounts (`150.00`, `150.50`, `80.00`, buffer `0`).
 
 ## 4. Not covered (honest list)
 

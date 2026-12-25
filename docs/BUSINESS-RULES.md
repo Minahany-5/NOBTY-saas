@@ -96,3 +96,17 @@ tenant isolation) and are deliberately not exposed.
    screen** — a downloaded file cannot disagree with the screen it came from.
 9. **Historical prices are never rewritten**: the quote travels with the charge row, so an
    old bill can be reconstructed even after the service price changes.
+
+## Services and staff (catalogue)
+
+1. **Numbers are read the way people type them**: `١٥٠`, `150,50`, `1 200` and `45` are all
+   valid. A blank price is refused rather than saved as zero.
+2. **Every refusal names the field** — "the price must be a number", not "check the values".
+3. **Only the owner or a manager changes the catalogue.** A staff account is told so; it is
+   never silently redirected.
+4. **Deleting a service or a staff member is a soft delete** (`is_active = false`) so old
+   appointments and money keep pointing at a real row.
+5. **A branch cannot be deleted when it is the last one.** A business always has somewhere
+   to work.
+6. The service's price and duration are snapshotted onto the appointment/ticket when it is
+   created, so changing a price today never rewrites yesterday's revenue.
