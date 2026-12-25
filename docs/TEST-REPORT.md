@@ -200,6 +200,59 @@ blank buffer, refusal of duration 0 and of a non-numeric price, staff refusal, l
 dialog closed by default) and 6/6 unit checks; the stored rows were read back from the
 database to confirm the exact amounts (`150.00`, `150.50`, `80.00`, buffer `0`).
 
+## 3e. Defect report — "I still cannot add a service": the booking wizard had no way forward (25 December 2026)
+
+**Report:** a screenshot of **New appointment → 1 Service** showing only "Nothing here yet." and an
+owner saying they cannot add a service.
+
+**What the production data showed** (read-only queries against the live project, 25 Dec 2026):
+
+| Business | Created | Services | Staff | `service.created` audit rows |
+|---|---|---|---|---|
+| `test` | 24 Dec 05:54 | 2 active | 2 | 1 (24 Dec 06:59) |
+| `ioko` | 24 Dec 19:35 | **0** | 0 | **none** |
+| `nobty-uwmh` | 25 Dec 15:46 | **0** | 0 | **none** |
+
+Two conclusions: (a) the wizard was not showing a filtered-out list — those businesses genuinely
+had no services, because the save never completed; (b) no `service.created` row exists for
+either tenant, so every attempt died in validation on the deployed build, which is the defect in
+§3d (production still runs the pre-fix commit). The wizard itself has **no** create-service
+capability: it is a booking flow, so "Nothing here yet." was a dead end with no explanation and
+no link to the catalogue.
+
+**Fix (this commit):**
+
+- The wizard's empty state is now a real message in both languages, and in dashboard mode it
+  carries an **Add service** button that deep-links to `/dashboard/catalog?new=service`
+  (which opens the dialog on load). Public `/b/[slug]` shows a customer-safe sentence instead
+  of a dashboard link.
+- The dead **Next** button is no longer rendered when there is nothing to choose.
+- `/dashboard/appointments` shows an "add your first service" banner with the same link, and
+  `?new=appointment` opens the booking dialog (useful for support links and for testing).
+- The old duplicate "Nothing here yet." block at the bottom of the wizard was removed; it was
+  the block the screenshot showed.
+
+**Evidence — 8/8 runtime checks** (built app, real PostgreSQL, seeded tenant with a branch and
+zero services):
+
+| Check | Result |
+|---|---|
+| `/dashboard/appointments`, zero services → banner + link to the catalogue | pass |
+| `?new=appointment` with zero services → wizard shows the explanation and the Add-service link | pass |
+| Wizard renders no Next button with zero services | pass |
+| `/b/empty-biz`, zero services → "No services published yet" (no dashboard link) | pass |
+| Arabic business locale, zero services → `لا توجد خدمات منشورة بعد` | pass |
+| Service with `is_active = false` is not listed and the empty state returns | pass |
+| After the service exists: wizard lists it, Next returns, banner disappears | pass |
+| After the service exists: public page lists it | pass |
+
+Service *creation* over HTTP was verified separately in §3d (10/10 checks incl. Arabic-Indic
+digits, comma decimals, refusals); this pass re-used those results and inserted the row directly
+to isolate the rendering change.
+
+**Still required for the user to see it:** a production deployment. The branch is committed but
+production runs an older commit; no deploy happens without explicit approval.
+
 ## 4. Not covered (honest list)
 
 | Area | Why | Consequence |
@@ -212,7 +265,7 @@ database to confirm the exact amounts (`150.00`, `150.50`, `80.00`, buffer `0`).
 | Notification delivery, retries, provider outage | no provider reachable from the sandbox | logic reviewed, not executed |
 | Restore drill | no backup exists yet | RTO is a target, not a measurement |
 | Load test at 100+ businesses | no staging cluster | see modelled figures in `SCALING-AND-COSTS.md` |
-| Payment UI | not implemented | ledger engine only |
+| Payment UI on a browser (click-through) | verified over HTTP + action submit only | review the screen with a real cashier before launch |
 
 ## 5. Test data isolation
 

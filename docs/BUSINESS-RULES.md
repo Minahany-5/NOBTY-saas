@@ -110,3 +110,9 @@ tenant isolation) and are deliberately not exposed.
    to work.
 6. The service's price and duration are snapshotted onto the appointment/ticket when it is
    created, so changing a price today never rewrites yesterday's revenue.
+7. **The booking wizard books services, it does not create them.** When a business has no
+   active service, the wizard says so and links the owner to the catalogue
+   (`/dashboard/catalog?new=service`); the public booking page shows a customer-safe message
+   instead. Next is unavailable until there is something to choose.
+8. **Only active services are bookable.** A soft-deleted service disappears from the booking
+   wizard and from the public page immediately, while its history stays readable.

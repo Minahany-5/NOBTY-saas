@@ -414,6 +414,10 @@ const en = {
   "booking.error.phone": "Enter a valid phone number.",
   "booking.error.closed": "This branch is closed right now. Ask the staff for a ticket, or come back during opening hours.",
   "booking.error.subscription": "This business cannot take new bookings at the moment. Please contact them directly.",
+  "booking.noServicesTitle": "No services yet",
+  "booking.noServicesHint": "This business has no active services, so there is nothing to book. Add a service in the catalogue first.",
+  "booking.noServicesPublicTitle": "No services published yet",
+  "booking.noServicesPublicHint": "This business has not published any services yet. Please call them to book.",
 
   "onboarding.title": "Set up your business",
   "onboarding.subtitle": "A few details and your booking page is live.",
@@ -926,6 +930,10 @@ const ar: Record<keyof typeof en, string> = {
   "booking.error.phone": "أدخل رقم هاتف صحيحًا.",
   "booking.error.closed": "الفرع مقفول حاليًا. اطلب تذكرة من الموظفين أو تعالى في مواعيد العمل.",
   "booking.error.subscription": "المكان ده مش بيقبل حجوزات جديدة حاليًا. كلّمهم مباشرة.",
+  "booking.noServicesTitle": "لا توجد خدمات بعد",
+  "booking.noServicesHint": "مفيش خدمات مفعّلة للنشاط ده، فمفيش حاجة تتحجز. ضيف خدمة من الكتالوج الأول.",
+  "booking.noServicesPublicTitle": "لا توجد خدمات منشورة بعد",
+  "booking.noServicesPublicHint": "النشاط ده ماعرضش خدمات لحد الآن. كلّمهم تليفونيًا للحجز.",
 
   "onboarding.title": "هيّئ نشاطك",
   "onboarding.subtitle": "بضع بيانات وتكون صفحة الحجز جاهزة.",

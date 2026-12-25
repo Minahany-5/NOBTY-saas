@@ -16,6 +16,7 @@ export function AppointmentDialog({
   defaultBranchId,
   triggerLabel,
   today,
+  defaultOpen = false,
 }: {
   locale: Locale;
   currency: string;
@@ -26,8 +27,9 @@ export function AppointmentDialog({
   defaultBranchId?: string;
   triggerLabel?: string;
   today: string;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <>
       <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, CalendarDays, Clock, Loader2, Scissors } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, Check, CalendarDays, Clock, Loader2, Plus, Scissors } from "lucide-react";
 import { createAppointmentAction, createPublicBookingAction, type ActionState } from "@/actions/booking";
 import { t, type Locale } from "@/lib/i18n";
 import { CopyField } from "./ui-client";
@@ -169,6 +170,23 @@ export function BookingWizard({
 
       {step === 0 ? (
         <div className="grid gap-4">
+          {services.length === 0 ? (
+            <div className="empty grid gap-2">
+              <Scissors size={22} />
+              <p className="text-sm font-semibold">
+                {t(locale, mode === "public" ? "booking.noServicesPublicTitle" : "booking.noServicesTitle")}
+              </p>
+              <p className="text-xs muted">
+                {t(locale, mode === "public" ? "booking.noServicesPublicHint" : "booking.noServicesHint")}
+              </p>
+              {mode === "dashboard" ? (
+                <Link href="/dashboard/catalog?new=service" className="btn btn-primary justify-self-start">
+                  <Plus size={15} />
+                  {t(locale, "catalog.newService")}
+                </Link>
+              ) : null}
+            </div>
+          ) : (
           <div className="grid gap-2 sm:grid-cols-2">
             {services.map((service) => (
               <button
@@ -199,6 +217,7 @@ export function BookingWizard({
               </button>
             ))}
           </div>
+          )}
 
           {branches.length > 1 ? (
             <div className="field">
@@ -223,20 +242,22 @@ export function BookingWizard({
             </div>
           ) : null}
 
-          <div className="flex justify-end">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!serviceId}
-              onClick={() => {
-                setStep(1);
-                void fetchSlots();
-              }}
-            >
-              {t(locale, "common.next")}
-              <ArrowRight size={15} className="rtl:hidden" />
-            </button>
-          </div>
+          {services.length > 0 ? (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!serviceId}
+                onClick={() => {
+                  setStep(1);
+                  void fetchSlots();
+                }}
+              >
+                {t(locale, "common.next")}
+                <ArrowRight size={15} className="rtl:hidden" />
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -425,12 +446,6 @@ export function BookingWizard({
         </form>
       ) : null}
 
-      {step === 0 && services.length === 0 ? (
-        <div className="empty">
-          <Scissors size={20} />
-          {t(locale, "common.noResults")}
-        </div>
-      ) : null}
     </div>
   );
 }

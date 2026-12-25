@@ -28,7 +28,7 @@ export const metadata = { title: "Appointments" };
 export default async function AppointmentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; status?: string }>;
+  searchParams: Promise<{ date?: string; status?: string; new?: string }>;
 }) {
   const ctx = await requireAuthContext("/dashboard/appointments");
   const locale = await resolveLocale(ctx.business.locale === "ar" ? "ar" : "en");
@@ -37,6 +37,7 @@ export default async function AppointmentsPage({
   const params = await searchParams;
   const today = dateKey(new Date(), tz);
   const date = isValidDateKey(params.date) ? params.date : today;
+  const openNewAppointment = params.new === "appointment";
   const statusFilter = ["pending", "confirmed", "completed", "cancelled", "no_show"].includes(params.status ?? "")
     ? params.status
     : undefined;
@@ -123,9 +124,20 @@ export default async function AppointmentsPage({
             customers={customerRows}
             defaultBranchId={branchRows[0]?.id}
             today={today}
+            defaultOpen={openNewAppointment}
           />
         }
       />
+
+      {serviceRows.length === 0 ? (
+        <div className="alert mb-4 grid gap-2">
+          <p className="text-sm font-semibold">{t("booking.noServicesTitle")}</p>
+          <p className="text-xs">{t("booking.noServicesHint")}</p>
+          <Link href="/dashboard/catalog?new=service" className="btn btn-primary btn-sm justify-self-start">
+            {t("catalog.newService")}
+          </Link>
+        </div>
+      ) : null}
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
