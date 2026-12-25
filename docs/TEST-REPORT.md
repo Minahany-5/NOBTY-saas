@@ -14,7 +14,7 @@ run, and every gap is listed at the end.
 | 2 | Lint | `npm run lint` | — | pass, 0 problems |
 | 3 | Production build | `npm run build` | — | pass |
 | 4 | Secret scan | `npm run check-secrets` | — | pass |
-| 5 | Redirect guards | `npm run test:redirects` | 4 | pass |
+| 5 | Redirect guards | `npm run test:redirects` | 46 | pass |
 | 6 | SQL guards | `npm run test:sql` | 8 | pass |
 | 7 | Queue estimator | `npm run test:queue` | 13 | pass |
 | 8 | Queue lifecycle rules | `npm run test:lifecycle` | 22 | pass |
